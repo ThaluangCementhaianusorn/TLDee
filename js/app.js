@@ -517,7 +517,14 @@
       API.call('qrLogin', { id: decodeURIComponent(args[0] || ''), sig: args[1] || '' }).then(function (r) {
         saveSession(r.token, r.user);
         toast('ยินดีต้อนรับ ' + r.user.name, 'ok');
-        location.replace(siteBase() + '#/student');
+        // บัตร QR ใบเดียวใช้ได้ 2 ระบบ → ให้นักศึกษาเลือกระบบที่ต้องการเปิด (ระบบทุนการศึกษาตรวจ QR ซ้ำฝั่งเซิร์ฟเวอร์เอง)
+        var sch = 'https://thaluangcementhaianusorn.github.io/scholarship-system/#/q/' + encodeURIComponent(r.user.id) + '/' + String(args[1] || '').toLowerCase();
+        history.replaceState(null, '', siteBase() + '#/'); // ลบรหัส QR ออกจากแถบที่อยู่
+        el.innerHTML = '<div class="auth-wrap"><div class="card center"><img src="' + esc(UI.logo()) + '" referrerpolicy="no-referrer" alt="" width="96">' +
+          '<h2>สวัสดี ' + esc(r.user.name) + '</h2><p class="muted">เลือกระบบที่ต้องการใช้งาน</p>' +
+          '<div style="display:grid;gap:12px;margin-top:14px">' +
+          '<a class="btn btn-primary btn-block" style="min-height:56px;font-size:1.1rem" href="' + esc(sch) + '">' + ic('award') + 'ข้อมูลทุนการศึกษา / สมัครทุน</a>' +
+          '<a class="btn btn-ghost btn-block" style="min-height:56px;font-size:1.1rem" href="#/student">' + ic('star') + 'คนดีศรีท่าหลวง (รายงานความดี)</a></div></div></div>';
       }).catch(function (e) {
         el.innerHTML = '<div class="auth-wrap"><div class="card center"><span class="ic-big bad">' + art('alert') + '</span><h2>เข้าสู่ระบบไม่สำเร็จ</h2><p>' + esc(e.message) +
           '</p><p class="muted">หาก QR Code ถูกยกเลิก โปรดติดต่อครูที่ปรึกษาเพื่อรับบัตรใหม่</p><a class="btn btn-primary" href="#/login">' + ic('login') + 'ไปหน้าเข้าสู่ระบบ</a></div></div>';
