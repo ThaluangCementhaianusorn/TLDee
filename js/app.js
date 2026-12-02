@@ -682,7 +682,9 @@
         if (!box) return;
         box.innerHTML = '<div class="qr-me"><div class="qrbox big" id="myQr"></div><div><h3>' + esc(q.name) + '</h3><p class="muted">รหัส ' + esc(q.id) + ' · ' + esc(q.dept) + ' · ' + esc(q.level) + '</p>' +
           '<p>ใช้ QR Code นี้สแกนเพื่อเข้าสู่ระบบได้ทันทีโดยไม่ต้องพิมพ์รหัสผ่าน</p><p class="note-warn">' + ic('alert') + ' เก็บรักษาบัตรไว้เป็นความลับ ไม่ควรแชร์ให้ผู้อื่น</p>' +
-          '<button class="btn btn-primary" id="myQrPrint">' + ic('printer') + 'พิมพ์บัตร QR</button></div></div>';
+          '<p class="muted">บัตร QR นี้ใช้เข้าสู่ <b>ระบบทุนการศึกษา</b> ของวิทยาลัยได้ด้วย (ดูทุนที่ได้รับ / สมัครขอรับทุน)</p>' +
+          '<button class="btn btn-primary" id="myQrPrint">' + ic('printer') + 'พิมพ์บัตร QR</button> ' +
+          '<a class="btn btn-ghost" href="https://thaluangcementhaianusorn.github.io/scholarship-system/#/sso" target="_blank" rel="noopener">' + ic('award') + 'ระบบทุนการศึกษา</a></div></div>';
         new QRCode($('#myQr'), { text: qrLoginUrl(q), width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
         $('#myQrPrint').onclick = function () { Printer.qrCards(l); };
       }).catch(handleErr);
