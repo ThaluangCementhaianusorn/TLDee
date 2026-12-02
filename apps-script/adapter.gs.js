@@ -52,6 +52,17 @@ SheetDB.prototype.rows = function (table) {
   this.cache[table] = out;
   return out;
 };
+// ค้นหาแถวเดียวด้วยรหัส (คอลัมน์ A) โดยไม่ต้องอ่านทั้งชีต — ใช้ตอนเข้าสู่ระบบ/สแกน QR ให้เร็วขึ้น
+SheetDB.prototype.findById = function (table, id) {
+  if (this.cache[table]) return undefined; // มีข้อมูลทั้งชีตในหน่วยความจำแล้ว → ใช้วิธีเดิม
+  var sh = sheet_(table), cols = TLD.SCHEMA[table], last = sh.getLastRow();
+  if (last < 2 || !id) return null;
+  var cell = sh.getRange(2, 1, last - 1, 1).createTextFinder(String(id)).matchEntireCell(true).matchCase(false).findNext();
+  if (!cell) return null;
+  var r = cell.getRow(), v = sh.getRange(r, 1, 1, cols.length).getDisplayValues()[0], o = { _row: r };
+  for (var c = 0; c < cols.length; c++) o[cols[c]] = v[c];
+  return o;
+};
 SheetDB.prototype.insert = function (table, obj) {
   var sh = sheet_(table), cols = TLD.SCHEMA[table];
   var row = cols.map(function (c) { return obj[c] === undefined || obj[c] === null ? '' : String(obj[c]); });
