@@ -188,6 +188,11 @@ var TLD = (function () {
       for (var i = 0; i < list.length; i++) if (String(list[i].id).toLowerCase() === id) return list[i];
       return null;
     }
+    // เข้าสู่ระบบ/สแกน QR: ค้นหาแถวเดียวในชีต (เร็ว) ถ้าไม่พบค่อยค้นแบบเดิมทั้งชีต
+    function findUserFast(id) {
+      if (db.findById) { var f = db.findById('users', str(id)); if (f && String(f.id).toLowerCase() === str(id).toLowerCase()) return f; }
+      return findUser(id);
+    }
     function findDeed(id) { var l = deeds(); for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
     function isActive(u) { return String(u.active) !== '0' && String(u.active).toLowerCase() !== 'false'; }
 
@@ -416,14 +421,14 @@ var TLD = (function () {
       },
 
       login: function (p) {
-        var u = findUser(p.id);
+        var u = findUserFast(p.id);
         if (!u || u.passHash !== hashPassword(u.id, String(p.password || ''))) fail('รหัสผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
         if (!isActive(u)) fail('บัญชีนี้ถูกระงับการใช้งาน');
         return { token: makeToken(u), user: publicUser(u) };
       },
 
       qrLogin: function (p) {
-        var u = findUser(p.id);
+        var u = findUserFast(p.id);
         if (!u || u.role !== 'student' || qrSig(env.secret(), u.id, u.qrVer) !== str(p.sig).toLowerCase()) fail('QR Code ไม่ถูกต้องหรือถูกยกเลิกแล้ว');
         if (!isActive(u)) fail('บัญชีนี้ถูกระงับการใช้งาน');
         return { token: makeToken(u), user: publicUser(u) };
@@ -834,6 +839,17 @@ SheetDB.prototype.rows = function (table) {
   }
   this.cache[table] = out;
   return out;
+};
+// ค้นหาแถวเดียวด้วยรหัส (คอลัมน์ A) โดยไม่ต้องอ่านทั้งชีต — ใช้ตอนเข้าสู่ระบบ/สแกน QR ให้เร็วขึ้น
+SheetDB.prototype.findById = function (table, id) {
+  if (this.cache[table]) return undefined; // มีข้อมูลทั้งชีตในหน่วยความจำแล้ว → ใช้วิธีเดิม
+  var sh = sheet_(table), cols = TLD.SCHEMA[table], last = sh.getLastRow();
+  if (last < 2 || !id) return null;
+  var cell = sh.getRange(2, 1, last - 1, 1).createTextFinder(String(id)).matchEntireCell(true).matchCase(false).findNext();
+  if (!cell) return null;
+  var r = cell.getRow(), v = sh.getRange(r, 1, 1, cols.length).getDisplayValues()[0], o = { _row: r };
+  for (var c = 0; c < cols.length; c++) o[cols[c]] = v[c];
+  return o;
 };
 SheetDB.prototype.insert = function (table, obj) {
   var sh = sheet_(table), cols = TLD.SCHEMA[table];
