@@ -186,6 +186,11 @@ var TLD = (function () {
       for (var i = 0; i < list.length; i++) if (String(list[i].id).toLowerCase() === id) return list[i];
       return null;
     }
+    // เข้าสู่ระบบ/สแกน QR: ค้นหาแถวเดียวในชีต (เร็ว) ถ้าไม่พบค่อยค้นแบบเดิมทั้งชีต
+    function findUserFast(id) {
+      if (db.findById) { var f = db.findById('users', str(id)); if (f && String(f.id).toLowerCase() === str(id).toLowerCase()) return f; }
+      return findUser(id);
+    }
     function findDeed(id) { var l = deeds(); for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
     function isActive(u) { return String(u.active) !== '0' && String(u.active).toLowerCase() !== 'false'; }
 
@@ -414,14 +419,14 @@ var TLD = (function () {
       },
 
       login: function (p) {
-        var u = findUser(p.id);
+        var u = findUserFast(p.id);
         if (!u || u.passHash !== hashPassword(u.id, String(p.password || ''))) fail('รหัสผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
         if (!isActive(u)) fail('บัญชีนี้ถูกระงับการใช้งาน');
         return { token: makeToken(u), user: publicUser(u) };
       },
 
       qrLogin: function (p) {
-        var u = findUser(p.id);
+        var u = findUserFast(p.id);
         if (!u || u.role !== 'student' || qrSig(env.secret(), u.id, u.qrVer) !== str(p.sig).toLowerCase()) fail('QR Code ไม่ถูกต้องหรือถูกยกเลิกแล้ว');
         if (!isActive(u)) fail('บัญชีนี้ถูกระงับการใช้งาน');
         return { token: makeToken(u), user: publicUser(u) };
