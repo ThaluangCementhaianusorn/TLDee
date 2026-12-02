@@ -184,11 +184,15 @@
   }
 
   /* ---------------- QR Scanner (กล้อง) ---------------- */
+  var activeScan = null; // ตัวปิดป๊อบอัพกล้องที่เปิดอยู่ (มีได้ทีละอันเท่านั้น)
+  function closeScan() { if (activeScan) { var c = activeScan; activeScan = null; c(); } }
   function scanQR(title, onText) {
+    closeScan();
     var stream = null, timer = null, stopped = false;
     function stop() {
       stopped = true; clearTimeout(timer);
-      if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+      if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+      if (activeScan === close) activeScan = null;
     }
     var close = modal(title, '<div class="scan-box"><video playsinline muted></video><div class="scan-frame"></div></div>' +
       '<p class="center muted" id="scanMsg" style="margin-top:12px">กำลังเปิดกล้อง... หันกล้องไปที่ QR Code</p>', function (body, cl) {
@@ -203,13 +207,13 @@
         msg.textContent = 'หันกล้องไปที่ QR Code ให้อยู่ในกรอบ';
         return detectorP.then(function (det) {
           var canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true }), nF = 0;
-          function found(text) { stop(); cl(); onText(text); }
+          function found(text) { if (stopped) return; stop(); cl(); onText(text); }
           function tick() {
             if (stopped) return;
             if (video.readyState >= 2) {
               if (det) {
-                det.detect(video).then(function (r) { if (r && r[0]) found(r[0].rawValue); else timer = setTimeout(tick, 60); },
-                  function () { timer = setTimeout(tick, 400); });
+                det.detect(video).then(function (r) { if (stopped) return; if (r && r[0]) found(r[0].rawValue); else timer = setTimeout(tick, 60); },
+                  function () { if (!stopped) timer = setTimeout(tick, 400); });
                 return;
               }
               // อ่านเฉพาะกลางภาพขนาดเล็ก → เร็วขึ้น (ทุก 4 เฟรมลองทั้งภาพ)
@@ -229,6 +233,7 @@
         msg.textContent = /Permission|NotAllowed/i.test(e && e.name) ? 'ไม่ได้รับอนุญาตให้ใช้กล้อง กรุณาอนุญาตในเบราว์เซอร์' : 'เปิดกล้องไม่สำเร็จ: ' + (e.message || e);
       });
     }, stop);
+    if (!stopped) activeScan = close;
     return close;
   }
   function parseQrLogin(text) {
@@ -249,6 +254,7 @@
     try { localStorage.setItem('tldee_session', JSON.stringify({ token: token, user: user })); } catch (e) {}
   }
   function logout(silent) {
+    closeScan();
     API.token = ''; S.user = null;
     try { localStorage.removeItem('tldee_session'); } catch (e) {}
     if (!silent) toast('ออกจากระบบแล้ว');
@@ -504,7 +510,10 @@
       };
     },
     scan: function () {
+      // เข้าสู่ระบบอยู่แล้ว → ห้ามเปิดกล้องสแกนอีก จนกว่าจะออกจากระบบ
+      if (S.user) { closeScan(); location.hash = homeOf(S.user.role); return; }
       scanQR('สแกน QR Code เข้าสู่ระบบ', function (t) {
+        closeScan();
         var q = parseQrLogin(t);
         if (!q) return toast('QR Code นี้ไม่ใช่บัตรเข้าสู่ระบบของนักศึกษา', 'bad');
         location.hash = '#/q/' + encodeURIComponent(q.id) + '/' + q.sig;
@@ -518,7 +527,9 @@
       API.token = ''; S.user = null;
       try { localStorage.removeItem('tldee_session'); } catch (e) {}
       el.innerHTML = '<div class="auth-wrap"><div class="card center"><img src="' + esc(UI.logo()) + '" referrerpolicy="no-referrer" alt="" width="110"><h2>กำลังเข้าสู่ระบบด้วย QR Code</h2><div class="skel" style="height:60px"></div></div></div>';
+      closeScan();
       API.call('qrLogin', { id: decodeURIComponent(args[0] || ''), sig: args[1] || '' }).then(function (r) {
+        closeScan(); // ปิดป๊อบอัพกล้องทันทีเมื่อเข้าระบบสำเร็จ
         saveSession(r.token, r.user);
         toast('ยินดีต้อนรับ ' + r.user.name, 'ok');
         location.replace(siteBase() + '#/student');
@@ -1779,6 +1790,7 @@
       if (!S.user) { toast('กรุณาเข้าสู่ระบบก่อน'); location.hash = '#/login'; return; }
       if (V.roles.indexOf(S.user.role) < 0) { location.hash = homeOf(S.user.role); return; }
     }
+    closeScan(); // เปลี่ยนหน้า → ปิดกล้อง/ป๊อบอัพสแกนที่ค้างอยู่เสมอ
     closeMenu();
     renderNav(name);
     S.view = V;
