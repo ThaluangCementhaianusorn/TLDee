@@ -197,27 +197,31 @@
       var detectorP = ('BarcodeDetector' in window)
         ? Promise.resolve(new window.BarcodeDetector({ formats: ['qr_code'] }))
         : loadScript('https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js').then(function () { return null; });
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then(function (s) {
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }).then(function (s) {
         if (stopped) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
         stream = s; video.srcObject = s; video.play();
         msg.textContent = 'หันกล้องไปที่ QR Code ให้อยู่ในกรอบ';
         return detectorP.then(function (det) {
-          var canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+          var canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true }), nF = 0;
           function found(text) { stop(); cl(); onText(text); }
           function tick() {
             if (stopped) return;
             if (video.readyState >= 2) {
               if (det) {
-                det.detect(video).then(function (r) { if (r && r[0]) found(r[0].rawValue); else timer = setTimeout(tick, 220); },
+                det.detect(video).then(function (r) { if (r && r[0]) found(r[0].rawValue); else timer = setTimeout(tick, 60); },
                   function () { timer = setTimeout(tick, 400); });
                 return;
               }
-              canvas.width = video.videoWidth; canvas.height = video.videoHeight;
-              ctx.drawImage(video, 0, 0);
-              var r = window.jsQR && jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+              // อ่านเฉพาะกลางภาพขนาดเล็ก → เร็วขึ้น (ทุก 4 เฟรมลองทั้งภาพ)
+              var vw = video.videoWidth, vh = video.videoHeight, full = (++nF % 4) === 0;
+              var side = full ? Math.max(vw, vh) : Math.min(vw, vh) * 0.75, sx = full ? 0 : (vw - side) / 2, sy = full ? 0 : (vh - side) / 2, sw = full ? vw : side, sh = full ? vh : side;
+              var k = Math.min(1, (full ? 640 : 420) / Math.max(sw, sh));
+              canvas.width = Math.round(sw * k); canvas.height = Math.round(sh * k);
+              ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+              var r = window.jsQR && jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, { inversionAttempts: full ? 'attemptBoth' : 'dontInvert' });
               if (r && r.data) return found(r.data);
             }
-            timer = setTimeout(tick, 220);
+            timer = setTimeout(tick, 60);
           }
           tick();
         });
@@ -517,14 +521,7 @@
       API.call('qrLogin', { id: decodeURIComponent(args[0] || ''), sig: args[1] || '' }).then(function (r) {
         saveSession(r.token, r.user);
         toast('ยินดีต้อนรับ ' + r.user.name, 'ok');
-        // บัตร QR ใบเดียวใช้ได้ 2 ระบบ → ให้นักศึกษาเลือกระบบที่ต้องการเปิด (ระบบทุนการศึกษาตรวจ QR ซ้ำฝั่งเซิร์ฟเวอร์เอง)
-        var sch = 'https://thaluangcementhaianusorn.github.io/scholarship-system/#/q/' + encodeURIComponent(r.user.id) + '/' + String(args[1] || '').toLowerCase();
-        history.replaceState(null, '', siteBase() + '#/'); // ลบรหัส QR ออกจากแถบที่อยู่
-        el.innerHTML = '<div class="auth-wrap"><div class="card center"><img src="' + esc(UI.logo()) + '" referrerpolicy="no-referrer" alt="" width="96">' +
-          '<h2>สวัสดี ' + esc(r.user.name) + '</h2><p class="muted">เลือกระบบที่ต้องการใช้งาน</p>' +
-          '<div style="display:grid;gap:12px;margin-top:14px">' +
-          '<a class="btn btn-primary btn-block" style="min-height:56px;font-size:1.1rem" href="' + esc(sch) + '">' + ic('award') + 'ข้อมูลทุนการศึกษา / สมัครทุน</a>' +
-          '<a class="btn btn-ghost btn-block" style="min-height:56px;font-size:1.1rem" href="#/student">' + ic('star') + 'คนดีศรีท่าหลวง (รายงานความดี)</a></div></div></div>';
+        location.replace(siteBase() + '#/student');
       }).catch(function (e) {
         el.innerHTML = '<div class="auth-wrap"><div class="card center"><span class="ic-big bad">' + art('alert') + '</span><h2>เข้าสู่ระบบไม่สำเร็จ</h2><p>' + esc(e.message) +
           '</p><p class="muted">หาก QR Code ถูกยกเลิก โปรดติดต่อครูที่ปรึกษาเพื่อรับบัตรใหม่</p><a class="btn btn-primary" href="#/login">' + ic('login') + 'ไปหน้าเข้าสู่ระบบ</a></div></div>';
@@ -689,9 +686,9 @@
         if (!box) return;
         box.innerHTML = '<div class="qr-me"><div class="qrbox big" id="myQr"></div><div><h3>' + esc(q.name) + '</h3><p class="muted">รหัส ' + esc(q.id) + ' · ' + esc(q.dept) + ' · ' + esc(q.level) + '</p>' +
           '<p>ใช้ QR Code นี้สแกนเพื่อเข้าสู่ระบบได้ทันทีโดยไม่ต้องพิมพ์รหัสผ่าน</p><p class="note-warn">' + ic('alert') + ' เก็บรักษาบัตรไว้เป็นความลับ ไม่ควรแชร์ให้ผู้อื่น</p>' +
-          '<p class="muted">บัตร QR นี้ใช้เข้าสู่ <b>ระบบทุนการศึกษา</b> ของวิทยาลัยได้ด้วย (ดูทุนที่ได้รับ / สมัครขอรับทุน)</p>' +
+          '<p class="muted">บัตร QR ใบนี้ใช้สแกนเข้าสู่ <b>ระบบทุนการศึกษา</b> ของวิทยาลัยได้ด้วย (สแกนที่ปุ่ม "สแกน QR" ในหน้าระบบทุนการศึกษา)</p>' +
           '<button class="btn btn-primary" id="myQrPrint">' + ic('printer') + 'พิมพ์บัตร QR</button> ' +
-          '<a class="btn btn-ghost" href="https://thaluangcementhaianusorn.github.io/scholarship-system/#/sso" target="_blank" rel="noopener">' + ic('award') + 'ระบบทุนการศึกษา</a></div></div>';
+          '<a class="btn btn-ghost" href="https://thaluangcementhaianusorn.github.io/scholarship-system/" target="_blank" rel="noopener">' + ic('award') + 'ระบบทุนการศึกษา</a></div></div>';
         new QRCode($('#myQr'), { text: qrLoginUrl(q), width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
         $('#myQrPrint').onclick = function () { Printer.qrCards(l); };
       }).catch(handleErr);
