@@ -265,6 +265,7 @@
     TLD.applySettings({ depts: c.depts, medals: c.medals, cats: c.cats, brand: c.brand, theme: c.theme, year: c.year });
     applyLook();
     try { localStorage.setItem('tldee_look', JSON.stringify({ brand: c.brand, theme: c.theme })); } catch (e) {}
+    try { localStorage.setItem('tldee_cfg', JSON.stringify(c)); } catch (e) {}
   }
   // ผสมสี hex: t = 0..1 (สัดส่วนของสีที่ 2)
   function mixHex(a, b, t) {
@@ -479,35 +480,77 @@
    * VIEW: เข้าสู่ระบบ / QR / สมัครสมาชิก
    * =================================================================== */
   var Login = {
+    ROLES: [
+      { id: 'student', icon: 'grad', label: 'นักเรียน/นักศึกษา', short: 'นักศึกษา', idLabel: 'รหัสนักศึกษา', ph: 'เช่น 66001', num: true },
+      { id: 'teacher', icon: 'book', label: 'ครูที่ปรึกษา', short: 'ครู', idLabel: 'รหัสครู / รหัสผู้ใช้', ph: 'เช่น T001' },
+      { id: 'admin', icon: 'shield', label: 'ผู้บริหาร / ผู้ดูแลระบบ', short: 'ผู้บริหาร', idLabel: 'รหัสผู้ใช้', ph: 'เช่น admin' }
+    ],
+    DEMO: { student: ['66001', '1234'], teacher: ['T001', '1234'], admin: ['admin', 'admin1234'] },
+    role: function () {
+      var r = ''; try { r = localStorage.getItem('tldee_login_role') || ''; } catch (e) {}
+      return this.ROLES.some(function (x) { return x.id === r; }) ? r : 'student';
+    },
     render: function (el) {
       if (S.user) { location.hash = homeOf(S.user.role); return; }
+      var self = this;
       el.innerHTML = '<div class="auth-wrap"><div class="card"><div class="auth-head"><img src="' + esc(UI.logo()) + '" referrerpolicy="no-referrer" alt="">' +
-        '<h2>เข้าสู่ระบบ</h2><p class="muted">นักเรียน/นักศึกษาสแกน QR Code บนบัตร หรือใช้รหัสผ่าน</p></div>' +
-        '<button class="btn btn-gold btn-block btn-lg" id="lScan">' + ic('scan') + 'สแกน QR Code เข้าสู่ระบบ</button>' +
-        '<div class="divider"><span>หรือ</span></div>' +
-        (!API.remote ? '<div class="demo-hint">' + ic('flask') + ' <b>บัญชีทดลอง (โหมดสาธิต)</b><br>' +
-          '<button data-u="66001" data-p="1234">นักศึกษา 66001</button><button data-u="T001" data-p="1234">ครู T001</button>' +
-          '<button data-u="admin" data-p="admin1234">ผู้ดูแล admin</button></div>' : '') +
-        '<form id="lForm"><div class="field"><label for="f_id">รหัสนักศึกษา / รหัสผู้ใช้</label>' +
-        '<input class="input" id="f_id" name="id" autocomplete="username" required></div>' +
+        '<h2>เข้าสู่ระบบ</h2><p class="muted">เลือกระดับการเข้าใช้งาน</p></div>' +
+        '<div class="tabs login-tabs" role="tablist">' + this.ROLES.map(function (r) {
+          return '<button type="button" role="tab" data-role="' + r.id + '">' + ic(r.icon) + '<span class="lt-full">' + esc(r.label) + '</span><span class="lt-short">' + esc(r.short) + '</span></button>';
+        }).join('') + '</div>' +
+        '<div id="lStu"><button class="btn btn-gold btn-block btn-lg" id="lScan">' + ic('scan') + 'สแกน QR Code บนบัตรเข้าสู่ระบบ</button>' +
+        '<div class="divider"><span>หรือใช้รหัสผ่าน</span></div></div>' +
+        (!API.remote ? '<div class="demo-hint">' + ic('flask') + ' <b>บัญชีทดลอง (โหมดสาธิต)</b> <button type="button" id="lDemo">กรอกบัญชีทดลอง</button></div>' : '') +
+        '<form id="lForm"><div class="field"><label for="f_id" id="lIdLabel">รหัสผู้ใช้</label>' +
+        '<input class="input" id="f_id" name="id" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>' +
         pwField('password', 'รหัสผ่าน') +
-        '<button class="btn btn-primary btn-block">' + ic('login') + 'เข้าสู่ระบบ</button></form>' +
-        '<p class="center" style="margin-top:18px">ยังไม่มีบัญชี? <a href="#/register"><b>สมัครสมาชิก (นักเรียน/นักศึกษา)</b></a></p></div></div>';
+        '<button class="btn btn-primary btn-block" id="lSubmit">' + ic('login') + '<span>เข้าสู่ระบบ</span></button></form>' +
+        '<p class="center" id="lReg" style="margin-top:18px">ยังไม่มีบัญชี? <a href="#/register"><b>สมัครสมาชิก (นักเรียน/นักศึกษา)</b></a></p>' +
+        '<p class="center muted" id="lHelp" style="margin-top:18px">ลืมรหัสผ่าน? ติดต่อผู้ดูแลระบบเพื่อตั้งรหัสผ่านใหม่</p></div></div>';
       bindPw(el);
       $('#lScan').onclick = function () { Login.scan(); };
-      $$('.demo-hint button', el).forEach(function (b) {
-        b.onclick = function () { $('#f_id').value = b.dataset.u; $('#f_password').value = b.dataset.p; };
-      });
+      $$('.login-tabs button', el).forEach(function (b) { b.onclick = function () { self.setRole(el, b.dataset.role, true); }; });
+      if ($('#lDemo')) $('#lDemo').onclick = function () { var d = self.DEMO[self.cur]; $('#f_id').value = d[0]; $('#f_password').value = d[1]; };
+      this.setRole(el, this.role(), false);
       $('#lForm').onsubmit = function (e) {
         e.preventDefault();
-        var btn = $('button.btn', this), f = formData(this);
+        var btn = $('#lSubmit'), f = formData(this), want = self.cur;
+        f.id = String(f.id || '').trim();
         busy(btn, true);
         API.call('login', f).then(function (r) {
+          // ตรวจระดับการเข้าใช้งานให้ตรงกับแท็บที่เลือก
+          if (r.user.role !== want) {
+            busy(btn, false);
+            var real = self.ROLES.filter(function (x) { return x.id === r.user.role; })[0];
+            toast('บัญชีนี้เป็นของ “' + (real ? real.label : r.user.role) + '” — สลับแท็บให้แล้ว กดเข้าสู่ระบบอีกครั้ง', 'bad');
+            if (real) self.setRole(el, real.id, false, true);
+            return;
+          }
+          try { localStorage.setItem('tldee_login_id_' + want, want === 'student' ? '' : f.id); } catch (e3) {}
           saveSession(r.token, r.user);
           toast('ยินดีต้อนรับ ' + r.user.name, 'ok');
           location.hash = homeOf(r.user.role);
         }).catch(function (e2) { busy(btn, false); handleErr(e2); });
       };
+    },
+    setRole: function (el, role, focus, keepFields) {
+      var r = this.ROLES.filter(function (x) { return x.id === role; })[0] || this.ROLES[0];
+      this.cur = r.id;
+      try { localStorage.setItem('tldee_login_role', r.id); } catch (e) {}
+      $$('.login-tabs button', el).forEach(function (b) { var on = b.dataset.role === r.id; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+      $('#lStu', el).classList.toggle('hide', r.id !== 'student');
+      $('#lReg', el).classList.toggle('hide', r.id !== 'student');
+      $('#lHelp', el).classList.toggle('hide', r.id === 'student');
+      $('#lIdLabel', el).textContent = r.idLabel;
+      var inp = $('#f_id', el);
+      inp.placeholder = r.ph;
+      inp.setAttribute('inputmode', r.num ? 'numeric' : 'text');
+      $('#lSubmit span', el).textContent = 'เข้าสู่ระบบ (' + r.short + ')';
+      if (!keepFields) {
+        var saved = ''; try { saved = localStorage.getItem('tldee_login_id_' + r.id) || ''; } catch (e) {}
+        inp.value = saved; $('#f_password', el).value = '';
+      }
+      if (focus || keepFields) (inp.value ? $('#f_password', el) : inp).focus();
     },
     scan: function () {
       // เข้าสู่ระบบอยู่แล้ว → ห้ามเปิดกล้องสแกนอีก จนกว่าจะออกจากระบบ
@@ -1890,6 +1933,8 @@
   /* ---------------- Boot ---------------- */
   loadSession();
   $('#menuBtn').innerHTML = ic('menu');
+  $('#printGuideBtn').innerHTML = ic('printer') + ' สั่งพิมพ์ผ่านมือถือ';
+  $('#printGuideBtn').onclick = function () { Printer.guide(); };
   if (!API.remote) {
     $('#demoBar').innerHTML = ic('flask') + ' <b>โหมดสาธิต</b> — ข้อมูลเก็บในเบราว์เซอร์นี้เท่านั้น (ยังไม่ได้เชื่อม Google Sheets)';
   }
@@ -1897,5 +1942,20 @@
     API.call('me').then(function (u) { S.user = u; saveSession(API.token, u); renderNav(location.hash.replace(/^#\/?/, '').split('/')[0]); })
       .catch(function (e) { if (/เข้าสู่ระบบ|เซสชัน|ระงับ|ไม่พบบัญชี/.test(e.message)) logout(true); });
   }
-  loadConfig().then(function () { route(); poll(); });
+  // ใช้ค่าตั้งระบบที่จำไว้ในเครื่อง → แสดงหน้าได้ทันทีไม่ต้องรอเซิร์ฟเวอร์ แล้วค่อยอัปเดตเบื้องหลัง
+  var cachedCfg = null;
+  try { cachedCfg = localStorage.getItem('tldee_cfg'); } catch (e) {}
+  if (cachedCfg) {
+    try { applyCfg(JSON.parse(cachedCfg)); } catch (e) { cachedCfg = null; }
+  }
+  if (cachedCfg) {
+    route();
+    loadConfig().then(function () {
+      var now = ''; try { now = localStorage.getItem('tldee_cfg'); } catch (e) {}
+      if (now && now !== cachedCfg && S.view && S.view.refresh) S.view.refresh();
+      poll();
+    });
+  } else {
+    loadConfig().then(function () { route(); poll(); });
+  }
 })();
