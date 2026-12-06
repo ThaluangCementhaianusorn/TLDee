@@ -1097,16 +1097,32 @@
         statCard('check', 'ico-ok', num(k.approved), 'ความดีที่อนุมัติแล้ว') +
         statCard('users', 'ico-gold', num(k.participants), 'นักศึกษาที่เข้าร่วม (ไม่ซ้ำ)', '<span class="muted">จากสมาชิก ' + num(k.students) + ' คน</span>') +
         statCard('award', 'ico-maroon', num(k.certs.total), 'เกียรติบัตรแยกตามระดับ', certSub(k.certs)) + '</div>';
-      var depts = Object.keys(s.dept);
-      $('#aDeptTbl').innerHTML = '<div class="table-wrap"><table class="tbl cards"><thead><tr><th>แผนกวิชา</th><th>จำนวนความดี (ครั้ง)</th><th>แต้มรวม</th></tr></thead><tbody>' +
-        depts.map(function (d) { return '<tr><td data-l="แผนก"><b>' + esc(d) + '</b></td><td data-l="ครั้ง" class="num">' + s.dept[d].count + '</td><td data-l="แต้ม" class="num">' + s.dept[d].points + '</td></tr>'; }).join('') + '</tbody></table></div>';
+      // สรุปรายแผนก (นับตามแผนกปัจจุบันของนักศึกษา) — รองรับเซิร์ฟเวอร์รุ่นเก่าที่ยังไม่มี deptRank
+      var rank = s.deptRank || Object.keys(s.dept).map(function (n) { return { name: n, members: null, people: null, count: s.dept[n].count, points: s.dept[n].points, medals: null }; });
+      var sum = rank.reduce(function (t, r) { t.members += r.members || 0; t.people += r.people || 0; t.count += r.count; t.points += r.points; t.medals += r.medals || 0; return t; }, { members: 0, people: 0, count: 0, points: 0, medals: 0 });
+      var pct = function (a, b) { return b ? Math.round(a / b * 100) + '%' : '–'; };
+      var nv = function (v) { return v === null || v === undefined ? '–' : num(v); };
+      var cell = function (l, v, cls) { return '<td data-l="' + l + '" class="num' + (cls ? ' ' + cls : '') + '">' + v + '</td>'; };
+      $('#aDeptTbl').innerHTML = '<div class="table-wrap"><table class="tbl cards dept-tbl"><thead><tr><th>แผนกวิชา</th><th>นักศึกษา (คน)</th><th>เข้าร่วม (คน)</th><th>ร้อยละที่เข้าร่วม</th><th>ความดี (ครั้ง)</th><th>แต้มรวม</th><th>เหรียญ</th></tr></thead><tbody>' +
+        rank.map(function (r) {
+          return '<tr class="' + (r.count || r.members ? '' : 'zero') + '"><td data-l="แผนก"><b>' + esc(r.name) + '</b></td>' + cell('นักศึกษา', nv(r.members)) + cell('เข้าร่วม', nv(r.people)) +
+            cell('ร้อยละ', r.members === null ? '–' : pct(r.people, r.members)) + cell('ครั้ง', num(r.count)) + cell('แต้ม', num(r.points)) + cell('เหรียญ', nv(r.medals)) + '</tr>';
+        }).join('') +
+        '<tr class="total"><td data-l="รวม"><b>รวมทุกแผนก</b></td>' + cell('นักศึกษา', num(sum.members)) + cell('เข้าร่วม', num(sum.people)) + cell('ร้อยละ', pct(sum.people, sum.members)) +
+        cell('ครั้ง', num(sum.count)) + cell('แต้ม', num(sum.points)) + cell('เหรียญ', num(sum.medals)) + '</tr></tbody></table></div>' +
+        (s.deptRank && (sum.count !== k.approved || sum.people !== k.participants)
+          ? '<p class="note-warn">' + ic('alert') + ' ยอดรวมไม่ตรงกับการ์ดสรุป: ความดี ' + sum.count + '/' + k.approved + ' ครั้ง · ผู้เข้าร่วม ' + sum.people + '/' + k.participants + ' คน — อาจมีรายการของบัญชีที่ถูกลบ</p>'
+          : '<p class="hint" style="margin-top:8px">' + ic('check') + ' ยอดรวมตรงกับการ์ดสรุปด้านบน · นับตามแผนกวิชาปัจจุบันในบัญชีนักศึกษา</p>');
+      var depts = rank.filter(function (r) { return r.count || r.members; }).map(function (r) { return r.name; });
+      var by = {}; rank.forEach(function (r) { by[r.name] = r; });
       if (!window.Chart) return;
       Chart.defaults.font.family = 'Sarabun, Kanit, sans-serif';
       Chart.defaults.font.size = 15;
       Chart.defaults.color = '#3A4256';
       var c1 = { labels: depts, datasets: [
-        { label: 'จำนวนครั้ง', data: depts.map(function (d) { return s.dept[d].count; }), backgroundColor: '#14244B', borderRadius: 8 },
-        { label: 'แต้มรวม', data: depts.map(function (d) { return s.dept[d].points; }), backgroundColor: '#D99B26', borderRadius: 8 }] };
+        { label: 'ความดี (ครั้ง)', data: depts.map(function (d) { return by[d].count; }), backgroundColor: '#14244B', borderRadius: 8 },
+        { label: 'นักศึกษาที่เข้าร่วม (คน)', data: depts.map(function (d) { return by[d].people || 0; }), backgroundColor: '#1E7F48', borderRadius: 8 },
+        { label: 'แต้มรวม', data: depts.map(function (d) { return by[d].points; }), backgroundColor: '#D99B26', borderRadius: 8 }] };
       var cs = usedCats(s.cat);
       var c2 = { labels: cs.map(function (c) { return c.short; }), datasets: [{
         data: cs.map(function (c) { return s.cat[c.id].count; }), backgroundColor: cs.map(function (c) { return c.color; }),

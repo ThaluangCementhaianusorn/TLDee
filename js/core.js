@@ -299,6 +299,33 @@ var TLD = (function () {
       });
       return { dept: dept, cat: cat };
     }
+    // ชื่อแผนกมาตรฐาน: รวมชื่อที่เขียนต่างกัน (เช่น "ไฟฟ้ากำลัง" = "ช่างไฟฟ้ากำลัง", "สาขาวิชาการบัญชี" = "การบัญชี")
+    var NO_DEPT = 'ไม่ระบุแผนกวิชา';
+    function deptKey(n) { return str(n).replace(/^(แผนกวิชา|สาขาวิชา|แผนก|สาขา)\s*/, '').replace(/^ช่าง\s*/, '').replace(/\s+/g, ''); }
+    function canonDept(n) {
+      n = str(n); if (!n) return NO_DEPT;
+      var k = deptKey(n);
+      for (var i = 0; i < DEPTS.length; i++) if (deptKey(DEPTS[i]) === k) return DEPTS[i];
+      return n;
+    }
+    // สรุปรายแผนกวิชา: นับตามแผนกปัจจุบันของนักศึกษา (ไม่ใช่ชื่อแผนกที่ติดมากับรายการตอนบันทึก)
+    function deptStats(approved, studs) {
+      var cur = {}, rows = {};
+      users().forEach(function (u) { if (u.role === 'student') cur[u.id] = canonDept(u.dept); });
+      var row = function (n) { return rows[n] || (rows[n] = { name: n, members: 0, people: 0, count: 0, points: 0, medals: 0, _p: {} }); };
+      DEPTS.forEach(row);
+      studs.forEach(function (s) { var r = row(canonDept(s.dept)); r.members++; r.medals += unlockedMedals(s.points).length; });
+      approved.forEach(function (d) {
+        var r = row(cur[d.studentId] || canonDept(d.dept));
+        r.count++; r.points += Number(d.points || 0); r._p[d.studentId] = 1;
+      });
+      var list = Object.keys(rows).map(function (k) { var r = rows[k]; r.people = Object.keys(r._p).length; delete r._p; return r; })
+        .filter(function (r) { return r.members || r.count || DEPTS.indexOf(r.name) >= 0; })
+        .sort(function (a, b) { return b.points - a.points || b.count - a.count || b.members - a.members || (a.name < b.name ? -1 : 1); });
+      var obj = {};
+      list.forEach(function (r) { obj[r.name] = { count: r.count, points: r.points }; });
+      return { list: list, obj: obj };
+    }
     function certCounts(studs) {
       var c = { bronze: 0, silver: 0, gold: 0, total: 0 };
       studs.forEach(function (s) { unlockedMedals(s.points).forEach(function (m) { c[m.key]++; c.total++; }); });
@@ -479,15 +506,10 @@ var TLD = (function () {
           .sort(function (a, b) { return b.points - a.points || b.count - a.count; }).slice(0, 5)
           .map(function (s) { return { id: s.id, name: s.name, dept: s.dept, level: s.level, points: s.points, count: s.count, medal: s.medal }; });
         var agg = aggregate(approved);
-        // จัดอันดับแผนกวิชา: แต้มรวม / จำนวนครั้ง / ผู้เข้าร่วม / จำนวนเหรียญ
-        var rank = {};
-        Object.keys(agg.dept).forEach(function (n) { if (n) rank[n] = { name: n, points: agg.dept[n].points, count: agg.dept[n].count, people: 0, members: 0, medals: 0 }; });
-        studs.forEach(function (s) {
-          var r = rank[s.dept]; if (!r) return;
-          r.members++; if (s.count) r.people++; r.medals += unlockedMedals(s.points).length;
-        });
-        var deptRank = Object.keys(rank).map(function (k) { return rank[k]; })
-          .sort(function (a, b) { return b.points - a.points || b.count - a.count || (a.name < b.name ? -1 : 1); });
+        // จัดอันดับแผนกวิชา: แต้มรวม / จำนวนครั้ง / ผู้เข้าร่วม / จำนวนเหรียญ (นับตามแผนกปัจจุบันของนักศึกษา)
+        var ds = deptStats(approved, studs);
+        var deptRank = ds.list;
+        agg.dept = ds.obj;
         return {
           totals: { approved: approved.length, points: total, participants: Object.keys(participants).length, certs: certCounts(studs) },
           top: top,
@@ -627,15 +649,16 @@ var TLD = (function () {
         var all = deeds().filter(function (d) { return inYear(d, y); }), approved = all.filter(function (d) { return d.status === 'approved'; });
         var studs = students(y), part = {};
         approved.forEach(function (d) { part[d.studentId] = 1; });
-        var agg = aggregate(approved);
+        var agg = aggregate(approved), ds = deptStats(approved, studs);
         return {
+          deptRank: ds.list,
           kpi: {
             total: all.length, approved: approved.length,
             pending: all.filter(function (d) { return d.status === 'pending'; }).length,
             returned: all.filter(function (d) { return d.status === 'returned'; }).length,
             participants: Object.keys(part).length, students: studs.length, certs: certCounts(studs)
           },
-          dept: agg.dept, cat: agg.cat, year: y, years: yearsList()
+          dept: ds.obj, cat: agg.cat, year: y, years: yearsList()
         };
       },
 
