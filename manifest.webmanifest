@@ -1,14 +1,21 @@
 {
+  "id": "./",
   "name": "คนดีศรีท่าหลวง (ทำดีมีเกียรติ)",
   "short_name": "คนดีศรีท่าหลวง",
+  "description": "ระบบจัดเก็บผลงานผู้เรียนด้านคุณธรรม จริยธรรม และจิตอาสา วิทยาลัยเทคนิคท่าหลวงซิเมนต์ไทยอนุสรณ์",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#F7F3EE",
   "theme_color": "#8B1E24",
   "lang": "th",
   "icons": [
-    { "src": "assets/logo-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "assets/logo-512.png", "sizes": "512x512", "type": "image/png" }
+    { "src": "assets/logo-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/logo-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "เข้าสู่ระบบ", "url": "./#/login", "icons": [{ "src": "assets/logo-192.png", "sizes": "192x192" }] },
+    { "name": "ตรวจสอบเกียรติบัตร", "url": "./#/verify", "icons": [{ "src": "assets/logo-192.png", "sizes": "192x192" }] }
   ]
 }

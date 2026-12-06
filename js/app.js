@@ -1930,6 +1930,96 @@
   window.addEventListener('online', poll);
   window.addEventListener('offline', function () { setLive(false); });
 
+  /* ---------------- ติดตั้งแอปลงมือถือ (PWA) ---------------- */
+  var Install = {
+    prompt: null,
+    DISMISS_KEY: 'tldee_install_dismiss',
+    ua: navigator.userAgent || '',
+    isIOS: function () { return /iPhone|iPad|iPod/i.test(this.ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); },
+    isAndroid: function () { return /Android/i.test(this.ua); },
+    isMobile: function () { return this.isIOS() || this.isAndroid(); },
+    // เบราว์เซอร์ในแอป LINE / Facebook / Messenger / Instagram ติดตั้งแอปไม่ได้
+    inApp: function () { return /Line\/|FBAN|FBAV|FB_IAB|Instagram|Messenger/i.test(this.ua); },
+    installed: function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; },
+    init: function () {
+      var self = this;
+      if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+        window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+      }
+      window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); self.prompt = e; self.bar(); });
+      window.addEventListener('appinstalled', function () { self.prompt = null; self.hideBar(); $('#installBtn').classList.add('hide'); toast('ติดตั้งแอปเรียบร้อยแล้ว เปิดได้จากหน้าจอหลัก', 'ok'); });
+      var b = $('#installBtn');
+      b.innerHTML = ic('download') + ' ติดตั้งแอปลงมือถือ';
+      b.onclick = function () { self.open(); };
+      if (this.installed()) { b.classList.add('hide'); return; }
+      setTimeout(function () { self.bar(); }, 2500);
+    },
+    // แถบแนะนำด้านล่างจอ (เฉพาะมือถือ ยังไม่ติดตั้ง และไม่ได้กดปิดใน 7 วัน)
+    bar: function () {
+      if (this.installed() || !(this.isMobile() || this.prompt)) return;
+      var t = 0; try { t = Number(localStorage.getItem(this.DISMISS_KEY)) || 0; } catch (e) {}
+      if (Date.now() - t < 7 * 864e5) return;
+      var self = this, el = $('#installBar');
+      el.innerHTML = '<img src="' + esc(UI.logo()) + '" alt="" width="44" height="44"><div class="ib-t"><b>ติดตั้งแอปคนดีศรีท่าหลวง</b><span>เปิดเร็ว ใช้ง่าย จากหน้าจอหลัก</span></div>' +
+        '<button type="button" class="btn btn-gold btn-sm" id="ibGo">ติดตั้ง</button><button type="button" class="ib-x" id="ibX" aria-label="ปิด">' + ic('x') + '</button>';
+      el.classList.remove('hide');
+      $('#ibGo', el).onclick = function () { self.open(); };
+      $('#ibX', el).onclick = function () { try { localStorage.setItem(self.DISMISS_KEY, String(Date.now())); } catch (e) {} self.hideBar(); };
+    },
+    hideBar: function () { $('#installBar').classList.add('hide'); },
+    native: function () {
+      var self = this, p = this.prompt;
+      if (!p) return Promise.resolve(false);
+      this.prompt = null;
+      p.prompt();
+      return p.userChoice.then(function (c) { if (c && c.outcome === 'accepted') self.hideBar(); return true; }).catch(function () { return false; });
+    },
+    open: function () {
+      var self = this;
+      if (this.installed()) return toast('คุณกำลังใช้งานผ่านแอปที่ติดตั้งแล้ว', 'ok');
+      // Android / Chrome / Edge: กดครั้งเดียวติดตั้งได้ทันที
+      if (this.prompt) { this.native(); return; }
+      var url = siteBase(), ios = this.isIOS(), and = this.isAndroid(), tab = ios ? 'ios' : 'android';
+      var step = function (arr) { return '<ol class="mp-steps">' + arr.map(function (s, i) { return '<li><span class="mp-n">' + (i + 1) + '</span><div>' + s + '</div></li>'; }).join('') + '</ol>'; };
+      var body =
+        (this.inApp() ? '<div class="item warnbox" style="margin-bottom:14px"><div class="main">' + ic('alert') + ' <b>กำลังเปิดจากแอป LINE / Facebook</b> ซึ่งติดตั้งไม่ได้ — กดเมนู <b>⋮</b> หรือ <b>⋯</b> แล้วเลือก <b>“เปิดในเบราว์เซอร์”</b> (Chrome หรือ Safari) ก่อน' +
+          ' <button type="button" class="btn btn-ghost btn-sm" id="inCopy">' + ic('save') + 'คัดลอกลิงก์</button></div></div>' : '') +
+        '<div class="tabs inst-tabs" role="tablist"><button type="button" data-t="ios">iPhone / iPad</button><button type="button" data-t="android">Android</button>' +
+        (!ios && !and ? '<button type="button" data-t="pc">คอมพิวเตอร์</button>' : '') + '</div>' +
+        '<div data-p="ios">' + step([
+          'เปิดเว็บนี้ด้วย <b>Safari</b>',
+          'แตะปุ่ม <b>แชร์</b> <span class="kbd">⎙</span> (สี่เหลี่ยมมีลูกศรชี้ขึ้น) ด้านล่างหรือด้านบนของจอ',
+          'เลื่อนลงแล้วเลือก <b>“เพิ่มไปยังหน้าจอโฮม”</b> (Add to Home Screen)',
+          'แตะ <b>“เพิ่ม”</b> — ไอคอนคนดีศรีท่าหลวงจะอยู่บนหน้าจอหลัก'
+        ]) + '</div>' +
+        '<div data-p="android">' + step([
+          'เปิดเว็บนี้ด้วย <b>Google Chrome</b>',
+          'แตะเมนู <b>⋮</b> มุมขวาบน',
+          'เลือก <b>“ติดตั้งแอป”</b> หรือ <b>“เพิ่มลงในหน้าจอหลัก”</b>',
+          'แตะ <b>“ติดตั้ง”</b> — เปิดใช้งานได้จากหน้าจอหลักเหมือนแอปทั่วไป'
+        ]) + '</div>' +
+        '<div data-p="pc"><p>สแกน QR Code นี้ด้วยกล้องมือถือเพื่อเปิดเว็บ แล้วทำตามขั้นตอนของ iPhone หรือ Android</p>' +
+          '<p class="muted">บนคอมพิวเตอร์ (Chrome / Edge) กดไอคอน <b>ติดตั้ง</b> ⊕ ที่ช่องที่อยู่เว็บด้านขวา เพื่อติดตั้งเป็นโปรแกรมได้เช่นกัน</p></div>' +
+        '<div class="inst-qr"><div class="qrbox" id="instQr"></div><div><b>เปิดบนมือถือ</b><p class="muted">สแกนเพื่อเปิดเว็บไซต์บนมือถือเครื่องอื่น</p><code>' + esc(url) + '</code></div></div>' +
+        '<p class="hint mp-tip">' + ic('info') + ' แอปจะอัปเดตเป็นเวอร์ชันล่าสุดให้อัตโนมัติ ไม่ต้องดาวน์โหลดจาก Play Store / App Store</p>';
+      modal('ติดตั้งแอปลงมือถือ', body, function (b) {
+        var show = function (t) {
+          $$('.inst-tabs button', b).forEach(function (x) { x.classList.toggle('on', x.dataset.t === t); });
+          $$('[data-p]', b).forEach(function (p) { p.classList.toggle('hide', p.dataset.p !== t); });
+        };
+        $$('.inst-tabs button', b).forEach(function (x) { x.onclick = function () { show(x.dataset.t); }; });
+        show(!ios && !and ? 'pc' : tab);
+        if (window.QRCode) new QRCode($('#instQr', b), { text: url, width: 160, height: 160, correctLevel: QRCode.CorrectLevel.M });
+        var c = $('#inCopy', b);
+        if (c) c.onclick = function () {
+          if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(url).then(function () { toast('คัดลอกลิงก์แล้ว นำไปเปิดใน Chrome / Safari', 'ok'); });
+          else toast(url);
+        };
+      });
+    }
+  };
+  Install.init();
+
   /* ---------------- Boot ---------------- */
   loadSession();
   $('#menuBtn').innerHTML = ic('menu');

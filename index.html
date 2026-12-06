@@ -9,6 +9,10 @@
   <link rel="icon" type="image/png" href="assets/logo-192.png" id="favicon">
   <link rel="apple-touch-icon" href="assets/logo-192.png">
   <link rel="manifest" href="manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="คนดีศรีท่าหลวง">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -40,10 +44,12 @@
     <div>
       <b id="fName">ระบบคนดีศรีท่าหลวง (ทำดีมีเกียรติ)</b><br>
       <span id="fCollege">วิทยาลัยเทคนิคท่าหลวงซิเมนต์ไทยอนุสรณ์</span> · สำนักงานคณะกรรมการการอาชีวศึกษา<br>
+      <button type="button" class="foot-link" id="installBtn">ติดตั้งแอปลงมือถือ</button>
       <button type="button" class="foot-link" id="printGuideBtn">สั่งพิมพ์ผ่านมือถือ</button>
     </div>
   </footer>
 
+  <div id="installBar" class="install-bar hide" role="region" aria-label="ติดตั้งแอป"></div>
   <div id="toast" class="toast-wrap" aria-live="polite"></div>
   <div id="modalRoot"></div>
   <div id="printArea"></div>
