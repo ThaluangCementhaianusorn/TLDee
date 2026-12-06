@@ -508,6 +508,29 @@ label.btn input[hidden] { display: none; }
 @media (max-width: 1100px) { .cert-editor { grid-template-columns: minmax(0, 1fr); } .ce-prev { position: static; } }
 @media (max-width: 640px) { .hide-sm { display: none; } .tpl-pick { grid-template-columns: repeat(2, minmax(0, 1fr)); } .verify-seal { display: none; } }
 
+/* ===================== สั่งพิมพ์ผ่านมือถือ ===================== */
+.foot-link { margin-top: 6px; border: 1px solid rgba(255,255,255,.35); background: transparent; color: #fff; border-radius: 10px; padding: 6px 12px; font: inherit; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.foot-link:hover { background: rgba(255,255,255,.1); }
+.mprint h4 { margin: 18px 0 10px; font-family: var(--head); }
+.mp-lead { margin-top: -4px; }
+.mp-dev { display: flex; gap: 14px; align-items: center; background: var(--navy-l); border-radius: var(--radius-s); padding: 14px 16px; }
+.mp-dev small { display: block; color: var(--muted); }
+.mp-dev b { font-family: var(--head); font-size: 1.2rem; color: var(--navy); }
+.mp-ico { width: 52px; height: 52px; border-radius: 14px; background: var(--navy); color: #fff; display: grid; place-items: center; font-size: 1.5rem; flex: none; }
+.mp-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.mp-tags span { display: inline-flex; gap: 4px; align-items: center; background: #fff; border-radius: 999px; padding: 2px 10px; font-size: .88rem; }
+.mp-steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.mp-steps li { display: flex; gap: 12px; align-items: flex-start; }
+.mp-n { width: 30px; height: 30px; border-radius: 50%; background: var(--maroon); color: #fff; display: grid; place-items: center; font-weight: 700; flex: none; }
+.mp-steps li > div { flex: 1; padding-top: 3px; }
+.mp-serial { margin-top: 8px; background: var(--gold-l); border: 2px dashed var(--gold); border-radius: var(--radius-s); padding: 12px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.mp-serial small { width: 100%; color: var(--gold-d); font-weight: 600; }
+.mp-serial b { font-family: var(--head); font-size: 1.9rem; letter-spacing: .08em; color: var(--ink); flex: 1; user-select: all; }
+.mp-store { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 16px; }
+.mp-tip { margin-top: 14px; color: var(--muted); font-size: .92rem; }
+.mp-skip { display: flex; gap: 8px; align-items: center; margin-top: 14px; font-size: .95rem; cursor: pointer; }
+.mp-act { justify-content: flex-end; margin-top: 14px; gap: 10px; }
+
 /* ===================== Print ===================== */
 #printArea { display: none; }
 @media print {
@@ -807,4 +830,17 @@ label.btn input[hidden] { display: none; }
   .ce-row { grid-template-columns: minmax(0, 1fr) auto auto; }
   .ce-row [data-f=name], .ce-row [data-f=short] { grid-column: 1 / -1; }
   .yearbar { justify-content: stretch; } .yearpick { width: 100%; } .yearpick select { flex: 1; }
+}
+
+/* ===================== แท็บระดับการเข้าใช้งาน (หน้าเข้าสู่ระบบ) ===================== */
+.login-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; box-shadow: none; background: var(--navy-l); margin-bottom: 18px; }
+.login-tabs button { flex-direction: column; gap: 4px; padding: 10px 6px; font-size: .95rem; white-space: normal; line-height: 1.25; text-align: center; min-height: 64px; }
+.login-tabs button .ic { width: 1.5em; height: 1.5em; }
+.login-tabs button:not(.on):hover { background: #fff; color: var(--ink); }
+.login-tabs .lt-short { display: none; }
+@media (max-width: 480px) {
+  .login-tabs { display: grid; flex-wrap: nowrap; }
+  .login-tabs button { flex: none; font-size: .9rem; }
+  .login-tabs .lt-full { display: none; }
+  .login-tabs .lt-short { display: inline; }
 }

@@ -1705,7 +1705,69 @@
       if (!el) return;
       if (window.QRCode) new QRCode(el, { text: url || this.verifyUrl(code), width: 256, height: 256, correctLevel: QRCode.CorrectLevel.M });
     },
+    /* หน้าต่างเลือกวิธีพิมพ์ + วิธีสั่งพิมพ์ผ่านมือถือ (Canon PRINT) */
+    HIDE_KEY: 'tld_print_guide_hide',
+    guideHtml: function () {
+      var p = (window.CONFIG && CONFIG.PRINTER) || {};
+      var steps = [
+        'เชื่อมต่อ Wi-Fi ของมือถือเข้ากับเครือข่ายของเครื่องปริ้นเตอร์ ' + (p.MODEL || '').replace(/^.*\s/, ''),
+        'ดาวน์โหลดและเปิดแอป ' + (p.APP || 'Canon PRINT') + ' บนมือถือหรือแท็บเล็ต',
+        'ทำตามขั้นตอนในแอปเพื่อลงทะเบียนเครื่องปริ้นเตอร์',
+        'ใส่รหัสผ่าน Serial Number ของเครื่อง (ตัวเลขใหญ่ด้านล่าง)',
+        'เปิดไฟล์ และสั่งพิมพ์ได้เลย'
+      ];
+      return '<div class="mprint">' +
+        '<p class="muted mp-lead">เชื่อมต่อเครื่องพิมพ์ ' + esc(p.MODEL || '') + ' ผ่าน Wi-Fi สำหรับมือถือและแท็บเล็ต (iOS / Android)</p>' +
+        '<div class="mp-dev"><span class="mp-ico">' + ic('printer') + '</span><div><small>ตั้งค่าเครื่องพิมพ์</small><b>' + esc(p.MODEL || '') + '</b>' +
+        '<div class="mp-tags"><span>' + ic('building') + esc(p.LOCATION || '') + '</span><span>' + ic('idcard') + 'แอป ' + esc(p.APP || '') + '</span></div></div></div>' +
+        '<h4>วิธีการเชื่อมต่อผ่าน Wi-Fi</h4><ol class="mp-steps">' + steps.map(function (s, i) {
+          return '<li><span class="mp-n">' + (i + 1) + '</span><div>' + esc(s) +
+            (i === 3 ? '<div class="mp-serial"><small>Serial Number (รหัสผ่านเครื่องปริ้นเตอร์)</small><b id="mpSerial">' + esc(p.SERIAL || '') + '</b>' +
+              '<button type="button" class="btn btn-ghost btn-sm" id="mpCopy">' + ic('save') + 'คัดลอก</button></div>' : '') +
+            '</div></li>';
+        }).join('') + '</ol>' +
+        '<div class="mp-store">' + (p.PLAY_URL ? '<a class="btn btn-ghost btn-sm" href="' + esc(p.PLAY_URL) + '" target="_blank" rel="noopener">' + ic('download') + 'ดาวน์โหลดแอป · Google Play</a>' : '') +
+        '<span class="muted">iPhone/iPad · ค้นหา “' + esc(p.APP || 'Canon PRINT') + '” ใน App Store</span></div>' +
+        '<p class="hint mp-tip">' + ic('info') + ' เคล็ดลับ: กด “พิมพ์ / บันทึก PDF” แล้วเลือกเครื่อง ' + esc(p.MODEL || '') + ' ได้ทันที หรือบันทึกเป็น PDF แล้วเปิดในแอป ' + esc(p.APP || '') + ' เพื่อสั่งพิมพ์</p></div>';
+    },
+    bindGuide: function (root) {
+      var b = $('#mpCopy', root);
+      if (!b) return;
+      b.onclick = function () {
+        var v = $('#mpSerial', root).textContent;
+        var ok = function () { toast('คัดลอก Serial Number แล้ว', 'ok'); };
+        if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(v).then(ok).catch(fb); else fb();
+        function fb() {
+          var t = document.createElement('textarea'); t.value = v; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+          document.body.appendChild(t); t.select();
+          try { document.execCommand('copy'); ok(); } catch (e) { toast('คัดลอกไม่สำเร็จ กรุณาจดรหัส ' + v, 'bad'); }
+          t.remove();
+        }
+      };
+    },
+    guide: function () {
+      var self = this;
+      modal('สั่งพิมพ์ผ่านมือถือ', this.guideHtml(), function (b) { self.bindGuide(b); });
+    },
     go: function (html, orientation, after) {
+      var self = this, hidden = false;
+      try { hidden = localStorage.getItem(this.HIDE_KEY) === '1'; } catch (e) {}
+      if (hidden) return this.run(html, orientation, after);
+      modal('เลือกวิธีพิมพ์', this.guideHtml() +
+        '<label class="mp-skip"><input type="checkbox" id="mpHide"> ไม่ต้องแสดงหน้านี้อีกในเครื่องนี้</label>' +
+        '<div class="row mp-act"><button type="button" class="btn btn-ghost" id="mpCancel">ยกเลิก</button>' +
+        '<button type="button" class="btn btn-gold" id="mpGo">' + ic('printer') + 'พิมพ์ / บันทึก PDF</button></div>',
+        function (b, close) {
+          self.bindGuide(b);
+          $('#mpCancel', b).onclick = close;
+          $('#mpGo', b).onclick = function () {
+            if ($('#mpHide', b).checked) { try { localStorage.setItem(self.HIDE_KEY, '1'); } catch (e) {} }
+            close();
+            self.run(html, orientation, after);
+          };
+        });
+    },
+    run: function (html, orientation, after) {
       var area = $('#printArea');
       area.innerHTML = html;
       $('#pageStyle').textContent = '@page { size: A4 ' + orientation + '; margin: 0; }';
