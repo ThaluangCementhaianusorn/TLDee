@@ -986,7 +986,7 @@
         '<button data-t="dash">' + ic('chart') + 'แดชบอร์ดผู้บริหาร</button><button data-t="users">' + ic('users') + 'ครูและนักเรียน</button>' +
         '<button data-t="settings">' + ic('settings') + 'ตั้งค่าระบบ</button></div>' +
         '<div data-p="review"><div class="card"><div class="section-head"><h2>ตรวจสอบหลักฐานการทำความดี</h2>' +
-        '<div class="row"><button class="btn btn-ghost btn-sm" id="aCsv">' + ic('download') + 'ส่งออก Excel (CSV)</button><button class="btn btn-ghost btn-sm" id="aPdf">' + ic('printer') + 'รายงาน PDF</button></div></div>' +
+        '<div class="row"><button class="btn btn-gold btn-sm" id="aImport">' + ic('upload') + 'นำเข้าความดี (Excel/CSV)</button><button class="btn btn-ghost btn-sm" id="aCsv">' + ic('download') + 'ส่งออก Excel (CSV)</button><button class="btn btn-ghost btn-sm" id="aPdf">' + ic('printer') + 'รายงาน PDF</button></div></div>' +
         '<div class="filters"><input class="input" id="fQ" placeholder="รหัส/ชื่อนักศึกษา" aria-label="ค้นหา">' +
         '<select class="input" id="fDept" aria-label="แผนกวิชา">' + opts(TLD.DEPTS, '', 'ทุกแผนกวิชา') + '</select>' +
         '<select class="input" id="fCat" aria-label="หมวดหมู่">' + opts(TLD.CATEGORIES.map(function (c) { return { v: c.id, t: c.short }; }), '', 'ทุกหมวดหมู่') + '</select>' +
@@ -1010,6 +1010,7 @@
       ['uQ', 'uRole', 'uDept'].forEach(function (id) { $('#' + id).oninput = function () { self.userTable(); }; });
       bindYear($('#aYear'), function () { $('#aPast').innerHTML = pastNote(true); self.refresh(); });
       $('#aCsv').onclick = function () { self.csv(); };
+      $('#aImport').onclick = function () { DeedImporter.open(function () { self.refresh(); }); };
       $('#aPdf').onclick = function () { self.report(); };
       $('#uAdd').onclick = function () { self.userForm(null, 'student'); };
       $('#uAddT').onclick = function () { self.userForm(null, 'teacher'); };
@@ -1223,6 +1224,111 @@
     a.download = filename;
     document.body.appendChild(a); a.click(); a.remove();
   }
+
+  /* ---------------- นำเข้าความดี (Excel / CSV) ---------------- */
+  var DeedImporter = {
+    // วันที่: 2026-05-18 | 18/05/69 | 18/05/2569 | 18/05/2026 → YYYY-MM-DD (ค.ศ.)
+    date: function (v) {
+      v = String(v || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+      var m = v.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+      if (!m) return '';
+      var y = Number(m[3]);
+      if (y < 100) y += 2500;
+      if (y > 2400) y -= 543;
+      var mo = Number(m[2]), d = Number(m[1]);
+      if (mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+      return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2);
+    },
+    // อ่านหัวตารางแบบยืดหยุ่น: รองรับไฟล์สรุปที่ทำไว้ และแบบฟอร์มของระบบ
+    parse: function (matrix) {
+      var self = this, rows = (matrix || []).map(function (r) { return (r || []).map(function (c) { return String(c == null ? '' : c).trim(); }); });
+      var hi = -1;
+      for (var i = 0; i < Math.min(rows.length, 5); i++) if (rows[i].some(function (c) { return /ชื่อ/.test(c); })) { hi = i; break; }
+      var col = { id: 0, name: 1, date: 2, detail: 3, cat: 4 };
+      if (hi >= 0) {
+        var h = rows[hi], find = function (re, not) { for (var j = 0; j < h.length; j++) if (re.test(h[j]) && !(not && not.test(h[j]))) return j; return -1; };
+        var dCE = find(/วันที่.*ค\.ศ/);
+        col = {
+          id: find(/รหัส/), name: find(/ชื่อ/),
+          date: dCE >= 0 ? dCE : find(/วันที่/),
+          detail: find(/ความดีที่|รายละเอียด|พฤติกรรม/), cat: find(/^หมวด/),
+          group: find(/กลุ่มเรียน/)
+        };
+      }
+      var out = [];
+      rows.forEach(function (r, i) {
+        if (i <= hi || !r.some(Boolean)) return;
+        var g = function (k) { return col[k] >= 0 && col[k] !== undefined ? (r[col[k]] || '') : ''; };
+        if (/^ครู/.test(g('group')) || /^(คุณ)?ครู/.test(g('name'))) return; // ข้ามครู (ระบบให้แต้มเฉพาะนักเรียน)
+        out.push({ line: i + 1, studentId: g('id'), name: g('name'), rawDate: g('date'), date: self.date(g('date')), detail: g('detail'), category: g('cat') });
+      });
+      return out;
+    },
+    open: function (done) {
+      var self = this, cats = TLD.CATEGORIES.filter(function (c) { return c.active !== false; });
+      var def = cats.some(function (c) { return c.id === 'honest'; }) ? 'honest' : (cats[0] || {}).id;
+      this.rows = [];
+      modal('นำเข้าความดีจาก Excel / CSV',
+        '<div class="steps">' +
+        '<div class="field"><span class="label">1) เตรียมไฟล์</span><div class="hint">คอลัมน์: <b>รหัสนักศึกษา</b> (เว้นว่างได้ ระบบจะจับคู่ด้วยชื่อ) | <b>ชื่อ-สกุล</b> | <b>วันที่</b> (เช่น 18/05/69) | <b>ความดีที่ได้ปฏิบัติ</b> | หมวดความดี (เว้นว่าง = ใช้ค่าด้านล่าง)</div>' +
+        '<div><button type="button" class="btn btn-ghost btn-sm" id="diTpl">' + ic('download') + 'ดาวน์โหลดแบบฟอร์ม</button></div></div>' +
+        '<div class="field"><label class="label" for="diCat">2) หมวดความดีเริ่มต้น</label><select class="input" id="diCat">' +
+        opts(cats.map(function (c) { return { v: c.id, t: c.name + ' (' + c.points + ' แต้ม)' }; }), def) + '</select></div>' +
+        '<div class="field"><span class="label">3) เลือกไฟล์ (.xlsx, .xls, .csv) หรือวางข้อมูลที่คัดลอกจาก Excel</span>' +
+        '<label class="upload"><input type="file" id="diFile" accept=".xlsx,.xls,.csv,text/csv"><span class="up-ic">' + ic('sheet') + '</span><b>แตะเพื่อเลือกไฟล์</b></label>' +
+        '<textarea class="input" id="diPaste" placeholder="หรือวางข้อมูลจาก Excel ที่นี่ (คัดลอกทั้งตารางรวมหัวตาราง)" style="margin-top:10px;min-height:90px"></textarea></div>' +
+        '<div id="diPrev"></div><button class="btn btn-primary btn-block" id="diGo" disabled>' + ic('upload') + 'บันทึกความดี</button></div>',
+        function (body, close) {
+          var load = function (matrix) { self.rows = self.parse(matrix); self.check(body); };
+          $('#diTpl', body).onclick = function () {
+            downloadCsv([['รหัสนักศึกษา', 'ชื่อ-สกุล', 'วันที่', 'ความดีที่ได้ปฏิบัติ', 'หมวดความดี'],
+              ['', 'นายตัวอย่าง ใจดี', '18/05/69', 'เก็บกุญแจรถได้และนำส่งคืน', '']], 'แบบฟอร์มนำเข้าความดี.csv');
+          };
+          $('#diCat', body).onchange = function () { self.check(body); };
+          $('#diFile', body).onchange = function () { var f = this.files[0]; if (f) Importer.readFile(f).then(load).catch(handleErr); };
+          $('#diPaste', body).oninput = function () { load(Importer.csvParse(this.value)); };
+          $('#diGo', body).onclick = function () { self.save(body, close, done); };
+        }, null, true);
+    },
+    // ตรวจสอบกับเซิร์ฟเวอร์ (ยังไม่บันทึก) แล้วแสดงผล
+    check: function (body) {
+      var self = this, box = $('#diPrev', body), go = $('#diGo', body), rows = this.rows || [];
+      go.disabled = true; this.result = null;
+      if (!rows.length) { box.innerHTML = ''; return; }
+      if (rows.length > 500) { box.innerHTML = '<div class="item warnbox"><div class="main">' + ic('alert') + ' นำเข้าได้ครั้งละไม่เกิน 500 รายการ</div></div>'; return; }
+      box.innerHTML = skel(1);
+      var seq = this.seq = (this.seq || 0) + 1;
+      API.call('importDeeds', { rows: rows, category: $('#diCat', body).value, dryRun: true }).then(function (r) {
+        if (seq !== self.seq) return;
+        self.result = r;
+        var list = function (arr, cls) {
+          return arr.map(function (e) { return '<li><b>แถว ' + e.line + '</b> ' + esc(e.name || '') + ' — ' + esc(e.msg) + '</li>'; }).join('');
+        };
+        box.innerHTML =
+          '<div class="item okbox" style="margin-bottom:10px"><div class="main">' + ic('check') + ' พร้อมบันทึก <b>' + r.ok.length + '</b> รายการ' +
+          (r.errors.length ? ' · <b style="color:var(--bad)">มีปัญหา ' + r.errors.length + '</b>' : '') +
+          (r.skipped.length ? ' · ข้าม (มีแล้ว) ' + r.skipped.length : '') + '</div></div>' +
+          (r.errors.length ? '<div class="item warnbox" style="margin-bottom:10px"><div class="main"><b>รายการที่นำเข้าไม่ได้</b> — แก้ในไฟล์แล้วเลือกไฟล์ใหม่ หรือเพิ่มบัญชีนักศึกษาก่อน<ul class="di-err">' + list(r.errors) + '</ul></div></div>' : '') +
+          (r.skipped.length ? '<details style="margin-bottom:10px"><summary>รายการที่ข้าม (' + r.skipped.length + ')</summary><ul class="di-err">' + list(r.skipped) + '</ul></details>' : '') +
+          (r.ok.length ? '<div class="table-wrap" style="margin-bottom:16px;max-height:340px;overflow:auto"><table class="tbl"><thead><tr><th>แถว</th><th>รหัส</th><th>ชื่อ-สกุล</th><th>วันที่</th><th>ความดี</th><th>หมวด</th><th>แต้ม</th></tr></thead><tbody>' +
+            r.ok.map(function (o) { return '<tr><td>' + o.line + '</td><td>' + esc(o.studentId) + '</td><td>' + esc(o.name) + '</td><td>' + thDate(o.date) + '</td><td>' + esc(o.detail) + '</td><td>' + esc(o.category) + '</td><td>' + o.points + '</td></tr>'; }).join('') +
+            '</tbody></table></div>' : '');
+        go.disabled = !r.ok.length;
+        go.innerHTML = ic('upload') + 'บันทึกความดี ' + r.ok.length + ' รายการ';
+      }).catch(function (e) { if (seq === self.seq) { box.innerHTML = ''; handleErr(e); } });
+    },
+    save: function (body, close, done) {
+      var self = this, btn = $('#diGo', body);
+      if (!this.result || !this.result.ok.length) return;
+      busy(btn, true);
+      API.call('importDeeds', { rows: this.rows, category: $('#diCat', body).value }).then(function (r) {
+        busy(btn, false); close();
+        toast('บันทึกความดีแล้ว ' + r.saved + ' รายการ' + (r.errors.length ? ' (ไม่ได้นำเข้า ' + r.errors.length + ')' : ''), 'ok');
+        if (done) done();
+      }).catch(function (e) { busy(btn, false); handleErr(e); });
+    }
+  };
 
   /* ---------------- นำเข้ารายชื่อ (Excel / CSV) ---------------- */
   var Importer = {

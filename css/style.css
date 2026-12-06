@@ -860,3 +860,6 @@ label.btn input[hidden] { display: none; }
 .kbd { display: inline-block; border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; background: #fff; }
 @media (max-width: 480px) { .inst-qr { flex-direction: column; text-align: center; } }
 @media print { .install-bar { display: none !important; } }
+
+/* นำเข้าความดี */
+.di-err { margin: 6px 0 0; padding-left: 20px; font-size: .92rem; max-height: 180px; overflow: auto; }

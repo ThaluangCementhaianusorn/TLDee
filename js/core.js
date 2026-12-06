@@ -707,6 +707,62 @@ var TLD = (function () {
         return { added: added, updated: updated, errors: errors, newDepts: newDepts };
       },
 
+      // นำเข้าความดีหลายรายการจาก Excel/CSV — จับคู่นักศึกษาด้วยรหัส หรือชื่อ-สกุล (ตัดคำนำหน้า)
+      // dryRun = true → ตรวจสอบอย่างเดียว ไม่บันทึก (ใช้แสดงตัวอย่างก่อนยืนยัน)
+      importDeeds: function (p) {
+        var a = auth(p, ['admin']);
+        var rows = p.rows || [];
+        if (rows.length > 500) fail('นำเข้าได้ครั้งละไม่เกิน 500 รายการ');
+        var defCat = catById(p.category);
+        var norm = function (n) {
+          return str(n).replace(/^(นางสาว|นาง|นาย|น\.ส\.|ด\.ช\.|ด\.ญ\.|เด็กชาย|เด็กหญิง|คุณครู|ครู)\s*/, '').replace(/\s+/g, ' ').toLowerCase();
+        };
+        var byName = {};
+        users().forEach(function (u) {
+          if (u.role !== 'student' || !isActive(u)) return;
+          var k = norm(u.name); (byName[k] = byName[k] || []).push(u);
+        });
+        var findCat = function (v) {
+          v = str(v); if (!v) return defCat;
+          var c = catById(v); if (c) return c;
+          for (var i = 0; i < CATEGORIES.length; i++) if (CATEGORIES[i].name === v || CATEGORIES[i].short === v) return CATEGORIES[i];
+          return null;
+        };
+        var seen = {};
+        deeds().forEach(function (d) { seen[d.studentId + '|' + d.date + '|' + str(d.detail)] = 1; });
+        var ok = [], errors = [], skipped = [], inserts = [], now = nowIso();
+        rows.forEach(function (r, i) {
+          var line = r.line || i + 1, s = null, sid = str(r.studentId, 20), name = str(r.name, 120);
+          if (sid) {
+            s = findUser(sid);
+            if (!s || s.role !== 'student') return errors.push({ line: line, name: name || sid, msg: 'ไม่พบรหัสนักศึกษา ' + sid });
+          } else {
+            var list = byName[norm(name)] || [];
+            if (!list.length) return errors.push({ line: line, name: name, msg: 'ไม่พบบัญชีนักศึกษาชื่อนี้ในระบบ' });
+            if (list.length > 1) return errors.push({ line: line, name: name, msg: 'พบชื่อซ้ำ ' + list.length + ' คน — กรุณาใส่รหัสนักศึกษา' });
+            s = list[0];
+          }
+          var date = str(r.date);
+          if (!validDate(date)) return errors.push({ line: line, name: s.name, msg: 'วันที่ไม่ถูกต้อง' });
+          var c = findCat(r.category);
+          if (!c || c.active === false) return errors.push({ line: line, name: s.name, msg: 'ไม่พบหมวดความดี "' + str(r.category) + '"' });
+          var detail = str(r.detail, 2000);
+          if (detail.length < 3) return errors.push({ line: line, name: s.name, msg: 'ไม่มีรายละเอียดความดี' });
+          var key = s.id + '|' + date + '|' + detail;
+          if (seen[key]) return skipped.push({ line: line, name: s.name, msg: 'มีรายการนี้ในระบบแล้ว (วันที่และรายละเอียดเดียวกัน)' });
+          seen[key] = 1;
+          ok.push({ line: line, studentId: s.id, name: s.name, dept: s.dept, level: s.level, date: date, category: c.short, points: c.points, detail: detail });
+          inserts.push({
+            id: newId('D'), studentId: s.id, studentName: s.name, dept: s.dept, level: s.level, date: date,
+            category: c.id, points: c.points, detail: detail, impact: str(r.impact, 1000), learned: '', imageUrl: '',
+            status: 'approved', recordedById: a.id, recordedByName: a.name, reviewNote: 'นำเข้าจากไฟล์', reviewedBy: a.name,
+            createdAt: now, updatedAt: now, year: String(academicYear(date))
+          });
+        });
+        if (!p.dryRun && inserts.length) { bulk('deeds', inserts, {}); db.bump(); }
+        return { ok: ok, errors: errors, skipped: skipped, saved: p.dryRun ? 0 : inserts.length };
+      },
+
       studentReport: function (p) {
         var u = auth(p);
         var sid = u.role === 'student' ? u.id : str(p.studentId);
@@ -753,7 +809,7 @@ var TLD = (function () {
     var PF_LAYOUTS = ['classic', 'modern', 'timeline', 'minimal'];
     function portfolioOf(u) { try { return JSON.parse(u.portfolio || '{}') || {}; } catch (e) { return {}; } }
 
-    var WRITES = ['register', 'changePassword', 'submitDeed', 'award', 'review', 'saveUser', 'saveSettings', 'importUsers', 'resetQr', 'savePortfolio'];
+    var WRITES = ['register', 'changePassword', 'submitDeed', 'award', 'review', 'saveUser', 'saveSettings', 'importUsers', 'importDeeds', 'resetQr', 'savePortfolio'];
 
     function handle(p) {
       p = p || {};
