@@ -365,7 +365,11 @@
         '<div class="row">' +
         (u ? '<a class="btn btn-gold" href="' + homeOf(u.role) + '">' + ic(u.role === 'student' ? 'pen' : 'award') + (u.role === 'student' ? 'รายงานการทำความดี' : 'เข้าสู่หน้าทำงาน') + '</a>'
            : '<a class="btn btn-gold" href="#/login">' + ic('login') + 'เข้าสู่ระบบ</a><button class="btn btn-light" id="hScan">' + ic('scan') + 'สแกน QR เข้าสู่ระบบ</button>') +
-        '<a class="btn btn-light" href="#/verify">' + ic('shield') + 'ตรวจสอบเกียรติบัตร</a></div></div></section>' +
+        '<a class="btn btn-light" href="#/verify">' + ic('shield') + 'ตรวจสอบเกียรติบัตร</a></div>' +
+        '<div class="row hero-tools">' +
+        (Install.installed() ? '' : '<button type="button" class="btn btn-light btn-sm" id="hInstall">' + ic('download') + 'ติดตั้งแอปลงมือถือ</button>') +
+        '<button type="button" class="btn btn-light btn-sm" id="hPrint">' + ic('printer') + 'สั่งพิมพ์ผ่านมือถือ</button></div>' +
+        '</div></section>' +
 
         '<section class="section"><div class="section-head"><h2>ภาพรวม<span id="hYearT"> ' + yearText(yv(true)) + '</span></h2><div id="hYear">' + yearSel(true) + '</div></div>' +
         '<div id="hStats">' + skel(4) + '</div></section>' +
@@ -384,6 +388,9 @@
         '</ul></div></div></div></section>';
       var hs = $('#hScan');
       if (hs) hs.onclick = function () { Login.scan(); };
+      var hi = $('#hInstall');
+      if (hi) hi.onclick = function () { Install.open(); };
+      $('#hPrint').onclick = function () { Printer.guide(); };
       bindYear($('#hYear'), function () { Home.refresh(); });
       this.refresh();
     },
@@ -2107,11 +2114,8 @@
         window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
       }
       window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); self.prompt = e; self.bar(); });
-      window.addEventListener('appinstalled', function () { self.prompt = null; self.hideBar(); $('#installBtn').classList.add('hide'); toast('ติดตั้งแอปเรียบร้อยแล้ว เปิดได้จากหน้าจอหลัก', 'ok'); });
-      var b = $('#installBtn');
-      b.innerHTML = ic('download') + ' ติดตั้งแอปลงมือถือ';
-      b.onclick = function () { self.open(); };
-      if (this.installed()) { b.classList.add('hide'); return; }
+      window.addEventListener('appinstalled', function () { self.prompt = null; self.hideBar(); var hi = $('#hInstall'); if (hi) hi.classList.add('hide'); toast('ติดตั้งแอปเรียบร้อยแล้ว เปิดได้จากหน้าจอหลัก', 'ok'); });
+      if (this.installed()) return;
       setTimeout(function () { self.bar(); }, 2500);
     },
     // แถบแนะนำด้านล่างจอ (เฉพาะมือถือ ยังไม่ติดตั้ง และไม่ได้กดปิดใน 7 วัน)
@@ -2183,8 +2187,6 @@
   /* ---------------- Boot ---------------- */
   loadSession();
   $('#menuBtn').innerHTML = ic('menu');
-  $('#printGuideBtn').innerHTML = ic('printer') + ' สั่งพิมพ์ผ่านมือถือ';
-  $('#printGuideBtn').onclick = function () { Printer.guide(); };
   if (!API.remote) {
     $('#demoBar').innerHTML = ic('flask') + ' <b>โหมดสาธิต</b> — ข้อมูลเก็บในเบราว์เซอร์นี้เท่านั้น (ยังไม่ได้เชื่อม Google Sheets)';
   }
