@@ -731,8 +731,13 @@ var TLD = (function () {
           return null;
         };
         var seen = {};
-        deeds().forEach(function (d) { seen[d.studentId + '|' + d.date + '|' + str(d.detail)] = 1; });
-        var ok = [], errors = [], skipped = [], inserts = [], now = nowIso();
+        deeds().forEach(function (d) { seen[d.studentId + '|' + d.date + '|' + str(d.detail)] = d; });
+        var ok = [], errors = [], skipped = [], attach = [], inserts = [], now = nowIso();
+        // รูปประกอบ: r.image = data URL (ตอนบันทึก) / r.hasImage = true (ตอนตรวจสอบ ไม่ต้องส่งรูปจริง)
+        var imgOf = function (r, s) {
+          if (p.dryRun || !r.image || String(r.image).indexOf('data:image') !== 0) return '';
+          return env.saveImage(r.image, s.id + '_' + Date.now());
+        };
         rows.forEach(function (r, i) {
           var line = r.line || i + 1, s = null, sid = str(r.studentId, 20), name = str(r.name, 120);
           if (sid) {
@@ -750,19 +755,28 @@ var TLD = (function () {
           if (!c || c.active === false) return errors.push({ line: line, name: s.name, msg: 'ไม่พบหมวดความดี "' + str(r.category) + '"' });
           var detail = str(r.detail, 2000);
           if (detail.length < 3) return errors.push({ line: line, name: s.name, msg: 'ไม่มีรายละเอียดความดี' });
-          var key = s.id + '|' + date + '|' + detail;
-          if (seen[key]) return skipped.push({ line: line, name: s.name, msg: 'มีรายการนี้ในระบบแล้ว (วันที่และรายละเอียดเดียวกัน)' });
-          seen[key] = 1;
-          ok.push({ line: line, studentId: s.id, name: s.name, dept: s.dept, level: s.level, date: date, category: c.short, points: c.points, detail: detail });
+          var key = s.id + '|' + date + '|' + detail, ex = seen[key], wantImg = !!(r.image || r.hasImage);
+          if (ex) {
+            // มีรายการแล้ว: ไม่เพิ่มซ้ำ แต่ถ้ายังไม่มีรูปและไฟล์แนบรูปมา → แนบรูปให้รายการเดิม
+            if (ex.id && wantImg && !ex.imageUrl) {
+              var url = imgOf(r, s);
+              if (url) { db.update('deeds', ex.id, { imageUrl: url, updatedAt: now }); ex.imageUrl = url; }
+              return attach.push({ line: line, name: s.name, msg: 'มีรายการแล้ว — แนบรูปประกอบให้' });
+            }
+            return skipped.push({ line: line, name: s.name, msg: !ex.id ? 'ซ้ำกับแถวก่อนหน้าในไฟล์' : ex.imageUrl ? 'มีรายการนี้และรูปประกอบในระบบแล้ว' : 'มีรายการนี้ในระบบแล้ว (วันที่และรายละเอียดเดียวกัน)' });
+          }
+          seen[key] = { imageUrl: wantImg ? 'pending' : '' };
+          ok.push({ line: line, studentId: s.id, name: s.name, dept: s.dept, level: s.level, date: date, category: c.short, points: c.points, detail: detail, image: wantImg });
           inserts.push({
             id: newId('D'), studentId: s.id, studentName: s.name, dept: s.dept, level: s.level, date: date,
-            category: c.id, points: c.points, detail: detail, impact: str(r.impact, 1000), learned: '', imageUrl: '',
+            category: c.id, points: c.points, detail: detail, impact: str(r.impact, 1000), learned: '', imageUrl: imgOf(r, s),
             status: 'approved', recordedById: a.id, recordedByName: a.name, reviewNote: 'นำเข้าจากไฟล์', reviewedBy: a.name,
             createdAt: now, updatedAt: now, year: String(academicYear(date))
           });
         });
-        if (!p.dryRun && inserts.length) { bulk('deeds', inserts, {}); db.bump(); }
-        return { ok: ok, errors: errors, skipped: skipped, saved: p.dryRun ? 0 : inserts.length };
+        if (!p.dryRun && inserts.length) bulk('deeds', inserts, {});
+        if (!p.dryRun && (inserts.length || attach.length)) db.bump();
+        return { ok: ok, errors: errors, skipped: skipped, attach: attach, saved: p.dryRun ? 0 : inserts.length, attached: p.dryRun ? 0 : attach.length };
       },
 
       studentReport: function (p) {

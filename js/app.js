@@ -1253,7 +1253,7 @@
           id: find(/รหัส/), name: find(/ชื่อ/),
           date: dCE >= 0 ? dCE : find(/วันที่/),
           detail: find(/ความดีที่|รายละเอียด|พฤติกรรม/), cat: find(/^หมวด/),
-          group: find(/กลุ่มเรียน/)
+          group: find(/กลุ่มเรียน/), img: find(/รูป/)
         };
       }
       var out = [];
@@ -1261,7 +1261,7 @@
         if (i <= hi || !r.some(Boolean)) return;
         var g = function (k) { return col[k] >= 0 && col[k] !== undefined ? (r[col[k]] || '') : ''; };
         if (/^ครู/.test(g('group')) || /^(คุณ)?ครู/.test(g('name'))) return; // ข้ามครู (ระบบให้แต้มเฉพาะนักเรียน)
-        out.push({ line: i + 1, studentId: g('id'), name: g('name'), rawDate: g('date'), date: self.date(g('date')), detail: g('detail'), category: g('cat') });
+        out.push({ line: i + 1, studentId: g('id'), name: g('name'), rawDate: g('date'), date: self.date(g('date')), detail: g('detail'), category: g('cat'), imageFile: g('img') });
       });
       return out;
     },
@@ -1278,6 +1278,8 @@
         '<div class="field"><span class="label">3) เลือกไฟล์ (.xlsx, .xls, .csv) หรือวางข้อมูลที่คัดลอกจาก Excel</span>' +
         '<label class="upload"><input type="file" id="diFile" accept=".xlsx,.xls,.csv,text/csv"><span class="up-ic">' + ic('sheet') + '</span><b>แตะเพื่อเลือกไฟล์</b></label>' +
         '<textarea class="input" id="diPaste" placeholder="หรือวางข้อมูลจาก Excel ที่นี่ (คัดลอกทั้งตารางรวมหัวตาราง)" style="margin-top:10px;min-height:90px"></textarea></div>' +
+        '<div class="field"><span class="label">4) แนบรูปประกอบ (ไม่บังคับ)</span><div class="hint">เลือกรูปจากอัลบั้ม LINE ได้หลายรูปพร้อมกัน — ระบบจับคู่กับคอลัมน์ <b>รูปต้นฉบับ</b> ในไฟล์ด้วยชื่อไฟล์ · รายการที่นำเข้าไปแล้วแต่ยังไม่มีรูป จะได้รับรูปเพิ่มโดยไม่เพิ่มแต้มซ้ำ</div>' +
+        '<label class="upload"><input type="file" id="diImgs" accept="image/*" multiple><span class="up-ic">' + ic('image') + '</span><b id="diImgN">แตะเพื่อเลือกรูป</b></label></div>' +
         '<div id="diPrev"></div><button class="btn btn-primary btn-block" id="diGo" disabled>' + ic('upload') + 'บันทึกความดี</button></div>',
         function (body, close) {
           var load = function (matrix) { self.rows = self.parse(matrix); self.check(body); };
@@ -1286,6 +1288,13 @@
               ['', 'นายตัวอย่าง ใจดี', '18/05/69', 'เก็บกุญแจรถได้และนำส่งคืน', '']], 'แบบฟอร์มนำเข้าความดี.csv');
           };
           $('#diCat', body).onchange = function () { self.check(body); };
+          self.files = {};
+          $('#diImgs', body).onchange = function () {
+            self.files = {};
+            Array.prototype.forEach.call(this.files, function (f) { self.files[f.name.normalize('NFC').toLowerCase()] = f; });
+            $('#diImgN', body).textContent = this.files.length ? 'เลือกแล้ว ' + this.files.length + ' รูป' : 'แตะเพื่อเลือกรูป';
+            self.check(body);
+          };
           $('#diFile', body).onchange = function () { var f = this.files[0]; if (f) Importer.readFile(f).then(load).catch(handleErr); };
           $('#diPaste', body).oninput = function () { load(Importer.csvParse(this.value)); };
           $('#diGo', body).onclick = function () { self.save(body, close, done); };
@@ -1299,8 +1308,11 @@
       if (rows.length > 500) { box.innerHTML = '<div class="item warnbox"><div class="main">' + ic('alert') + ' นำเข้าได้ครั้งละไม่เกิน 500 รายการ</div></div>'; return; }
       box.innerHTML = skel(1);
       var seq = this.seq = (this.seq || 0) + 1;
-      API.call('importDeeds', { rows: rows, category: $('#diCat', body).value, dryRun: true }).then(function (r) {
+      var withImg = rows.map(function (r) { var o = Object.assign({}, r); o.hasImage = !!self.fileOf(r); return o; });
+      var missing = rows.filter(function (r) { return r.imageFile && Object.keys(self.files || {}).length && !self.fileOf(r); });
+      API.call('importDeeds', { rows: withImg, category: $('#diCat', body).value, dryRun: true }).then(function (r) {
         if (seq !== self.seq) return;
+        r.attach = r.attach || []; r.skipped = r.skipped || [];
         self.result = r;
         var list = function (arr, cls) {
           return arr.map(function (e) { return '<li><b>แถว ' + e.line + '</b> ' + esc(e.name || '') + ' — ' + esc(e.msg) + '</li>'; }).join('');
@@ -1308,25 +1320,51 @@
         box.innerHTML =
           '<div class="item okbox" style="margin-bottom:10px"><div class="main">' + ic('check') + ' พร้อมบันทึก <b>' + r.ok.length + '</b> รายการ' +
           (r.errors.length ? ' · <b style="color:var(--bad)">มีปัญหา ' + r.errors.length + '</b>' : '') +
+          (r.attach.length ? ' · แนบรูปให้รายการเดิม <b>' + r.attach.length + '</b>' : '') +
           (r.skipped.length ? ' · ข้าม (มีแล้ว) ' + r.skipped.length : '') + '</div></div>' +
+          (missing.length ? '<div class="item warnbox" style="margin-bottom:10px"><div class="main">' + ic('image') + ' ไม่พบรูปที่เลือกสำหรับ ' + missing.length + ' แถว: ' + missing.map(function (m) { return esc(m.imageFile); }).join(', ') + '</div></div>' : '') +
           (r.errors.length ? '<div class="item warnbox" style="margin-bottom:10px"><div class="main"><b>รายการที่นำเข้าไม่ได้</b> — แก้ในไฟล์แล้วเลือกไฟล์ใหม่ หรือเพิ่มบัญชีนักศึกษาก่อน<ul class="di-err">' + list(r.errors) + '</ul></div></div>' : '') +
           (r.skipped.length ? '<details style="margin-bottom:10px"><summary>รายการที่ข้าม (' + r.skipped.length + ')</summary><ul class="di-err">' + list(r.skipped) + '</ul></details>' : '') +
-          (r.ok.length ? '<div class="table-wrap" style="margin-bottom:16px;max-height:340px;overflow:auto"><table class="tbl"><thead><tr><th>แถว</th><th>รหัส</th><th>ชื่อ-สกุล</th><th>วันที่</th><th>ความดี</th><th>หมวด</th><th>แต้ม</th></tr></thead><tbody>' +
-            r.ok.map(function (o) { return '<tr><td>' + o.line + '</td><td>' + esc(o.studentId) + '</td><td>' + esc(o.name) + '</td><td>' + thDate(o.date) + '</td><td>' + esc(o.detail) + '</td><td>' + esc(o.category) + '</td><td>' + o.points + '</td></tr>'; }).join('') +
+          (r.ok.length ? '<div class="table-wrap" style="margin-bottom:16px;max-height:340px;overflow:auto"><table class="tbl"><thead><tr><th>แถว</th><th>รหัส</th><th>ชื่อ-สกุล</th><th>วันที่</th><th>ความดี</th><th>หมวด</th><th>แต้ม</th><th>รูป</th></tr></thead><tbody>' +
+            r.ok.map(function (o) { return '<tr><td>' + o.line + '</td><td>' + esc(o.studentId) + '</td><td>' + esc(o.name) + '</td><td>' + thDate(o.date) + '</td><td>' + esc(o.detail) + '</td><td>' + esc(o.category) + '</td><td>' + o.points + '</td><td>' + (o.image ? ic('check') : '–') + '</td></tr>'; }).join('') +
             '</tbody></table></div>' : '');
-        go.disabled = !r.ok.length;
-        go.innerHTML = ic('upload') + 'บันทึกความดี ' + r.ok.length + ' รายการ';
+        var n = r.ok.length + r.attach.length;
+        go.disabled = !n;
+        go.innerHTML = ic('upload') + (r.ok.length ? 'บันทึกความดี ' + r.ok.length + ' รายการ' : '') + (r.ok.length && r.attach.length ? ' + ' : '') + (r.attach.length ? 'แนบรูป ' + r.attach.length + ' รายการ' : '');
       }).catch(function (e) { if (seq === self.seq) { box.innerHTML = ''; handleErr(e); } });
     },
+    fileOf: function (r) {
+      var f = this.files || {};
+      return r.imageFile ? f[String(r.imageFile).normalize('NFC').toLowerCase()] || null : null;
+    },
     save: function (body, close, done) {
-      var self = this, btn = $('#diGo', body);
-      if (!this.result || !this.result.ok.length) return;
+      var self = this, btn = $('#diGo', body), cat = $('#diCat', body).value;
+      if (!this.result || !(this.result.ok.length + this.result.attach.length)) return;
       busy(btn, true);
-      API.call('importDeeds', { rows: this.rows, category: $('#diCat', body).value }).then(function (r) {
+      var finish = function (saved, attached, failed) {
         busy(btn, false); close();
-        toast('บันทึกความดีแล้ว ' + r.saved + ' รายการ' + (r.errors.length ? ' (ไม่ได้นำเข้า ' + r.errors.length + ')' : ''), 'ok');
+        toast('บันทึกความดี ' + saved + ' รายการ' + (attached ? ' · แนบรูป ' + attached + ' รายการ' : '') + (failed ? ' · ไม่สำเร็จ ' + failed : ''), failed ? 'bad' : 'ok');
         if (done) done();
-      }).catch(function (e) { busy(btn, false); handleErr(e); });
+      };
+      var imgRows = this.rows.filter(function (r) { return self.fileOf(r); });
+      if (!imgRows.length) {
+        return API.call('importDeeds', { rows: this.rows, category: cat }).then(function (r) { finish(r.saved, 0, 0); })
+          .catch(function (e) { busy(btn, false); handleErr(e); });
+      }
+      // มีรูป: ส่งทีละแถว (รูปย่อเหลือ 1280px) เพื่อไม่ให้ข้อมูลต่อครั้งใหญ่เกินไป
+      var saved = 0, attached = 0, failed = 0, i = 0, rows = this.rows;
+      var next = function () {
+        if (i >= rows.length) return finish(saved, attached, failed);
+        var r = rows[i++], f = self.fileOf(r);
+        btn.innerHTML = '<span class="spin"></span> กำลังบันทึก ' + i + ' / ' + rows.length + '...';
+        (f ? compressImage(f, 1280) : Promise.resolve('')).then(function (img) {
+          var o = Object.assign({}, r); if (img) o.image = img;
+          return API.call('importDeeds', { rows: [o], category: cat });
+        }).then(function (res) { saved += res.saved || 0; attached += res.attached || 0; })
+          .catch(function () { failed++; })
+          .then(next);
+      };
+      next();
     }
   };
 
