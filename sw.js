@@ -3,7 +3,7 @@
  * - ไฟล์ของเว็บ (HTML/CSS/JS/รูป): ดึงจากเน็ตก่อน (ได้เวอร์ชันล่าสุดเสมอ) ถ้าเน็ตล่มใช้ของที่เก็บไว้
  * - ข้อมูลจาก Google Apps Script / ไฟล์ภายนอก: ไม่ยุ่ง ส่งตรงตามปกติ
  * ===================================================================== */
-var CACHE = 'tldee-v1';
+var CACHE = 'tldee-v2';
 var CORE = [
   './', './index.html', './manifest.webmanifest',
   './css/style.css',
@@ -27,7 +27,7 @@ self.addEventListener('fetch', function (e) {
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // API / CDN / ฟอนต์ → ไม่แตะ
   e.respondWith(
-    fetch(req).then(function (res) {
+    fetch(req, { cache: 'no-cache' }).then(function (res) {
       if (res && res.ok) {
         var copy = res.clone();
         caches.open(CACHE).then(function (c) { c.put(req, copy); });
