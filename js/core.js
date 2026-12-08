@@ -43,6 +43,217 @@ var TLD = (function () {
 
   var LEVELS = ['ปวช.1', 'ปวช.2', 'ปวช.3', 'ปวส.1', 'ปวส.2'];
 
+  // กลุ่มเรียนและครูที่ปรึกษา (จากไฟล์ กลุ่มเรียนครูที่ปรึกษา.docx)
+  // รูปแบบ: รหัสกลุ่มเรียน|ชื่อย่อกลุ่มเรียน|ระดับชั้น|สาขาวิชา|ครูที่ปรึกษา (หลายคนคั่นด้วย ;  คนแรก = ครูที่ปรึกษาหลัก)
+  var GROUP_DATA = [
+    '652010401|ชฟ.65.1|ปวช.3|ไฟฟ้ากำลัง|นายวัชระ ศิริวงษ์',
+    '652010402|ชฟ.65.2|ปวช.3|ไฟฟ้ากำลัง|นายวัชระ ศิริวงษ์',
+    '652010404|ชฟ.65.4|ปวช.3|ไฟฟ้ากำลัง|นายมงคล ผลพุด',
+    '652020401|คธ.65.1|ปวช.3|คอมพิวเตอร์ธุรกิจ|นายสุรศักดิ์ มะหังสา',
+    '662010101|ชย.66.1|ปวช.3|ยานยนต์|นายชิตมงคล พงษ์สิงห์',
+    '662010102|ชย.66.2|ปวช.3|ยานยนต์|นายชิตมงคล พงษ์สิงห์',
+    '662010201|ชก.66.1|ปวช.3|เครื่องมือกล|นายจิรศักดิ์ แขมโค้ง',
+    '662010202|ชก.66.2|ปวช.3|เครื่องมือกล|นางสาวกมลเนตร ดวงคันที',
+    '662010205|ชก.66.5(ทวิภาคี)|ปวช.3|เครื่องมือกล|นายณัฐวัฒน์ เพิ่มพูน',
+    '662010301|ชช.66.1|ปวช.3|โครงสร้าง|ว่าที่ร้อยตรีรัตนวิทย์ ชัยเสนา',
+    '662010402|ชฟ.66.2|ปวช.3|ไฟฟ้ากำลัง|นายศุภเลิศ ฉายา',
+    '662011101|ชบ.66.1(ทวิภาคี)|ปวช.3|ซ่อมบำรุงอุตสาหกรรม|นางสาวธนัชพร วงษ์มหา',
+    '662020402|คธ.66.2|ปวช.3|คอมพิวเตอร์ธุรกิจ|นางสาวธัณย์นิชา เชาว์เจริญวิเศษ;วิกรม จิตรัก',
+    '672010101|ชย.67.1|ปวช.3|ช่างยนต์|นายยุทธพล โสวัตร์',
+    '672010102|ชย.67.2|ปวช.3|ช่างยนต์|นายภาณุวัตร นิโรภาส',
+    '672010103|ชย.67.3|ปวช.3|ช่างยนต์|นายยุทธพล โสวัตร์',
+    '672010201|ชก.67.1|ปวช.3|ช่างกลโรงงาน|นายคมสัน ปิ่นมั่น',
+    '672010202|ชก.67.2|ปวช.3|ช่างกลโรงงาน|นางปาริฉัตร เวทสรากุล',
+    '672010205|ชก.67.4(ทวิภาคี)|ปวช.3|ช่างกลโรงงาน|นายณรงค์ องอาจ',
+    '672010301|ชช.67.1|ปวช.3|ช่างเชื่อมโลหะ|นายชาติชาย หัวดอน',
+    '672010401|ชฟ.67.1|ปวช.3|ช่างไฟฟ้า|นางสาวเจนจิฬา สว่างจิตร์',
+    '672010402|ชฟ.67.2|ปวช.3|ช่างไฟฟ้า|นางสาวเจนจิฬา สว่างจิตร์',
+    '672010403|ชฟ.67.3|ปวช.3|ช่างไฟฟ้า|นางภัทราภรณ์ แก้วเกษการณ์',
+    '672010501|ชอ.67.1|ปวช.3|อิเล็กทรอนิกส์|นายตันติกร ยอดทอง',
+    '672011101|ชบ.67.1(ทวิภาคี)|ปวช.3|ช่างซ่อมบำรุง|นายอนุชิต ทองสุข',
+    '672012701|ชม.67.1(ทวิภาคี)|ปวช.3|เมคคาทรอนิกส์และหุ่นยนต์|นายเดชาธร พิมาทัย',
+    '672014301|ยฟ.67.1(ยานยนต์ไฟฟ้าทวิภาคี)|ปวช.3|ยานยนต์ไฟฟ้า|นางสาวรัตน์ตะวัน วงศ์ณรัตน์',
+    '672020101|บช.67.1|ปวช.3|การบัญชี|นางวทันยา พลายละหาร',
+    '672020201|กต.67.1|ปวช.3|การตลาด|นางสาวศิรินทร์ภรณ์ คำหนัน',
+    '672190101|ชท.67.1|ปวช.3|เทคโนโลยีสารสนเทศ|นางสาวอรอุมา ปลื้มจิตร์',
+    '672190102|ชท.67.2(โอนย้าย)|ปวช.3|เทคโนโลยีสารสนเทศ|นางสาวอรอุมา ปลื้มจิตร์',
+    '672190901|ชค.67.1|ปวช.3|ช่างเทคนิคคอมพิวเตอร์|นายคฤหบดี บุ้งทิม',
+    '672191001|ทธ.67.1|ปวช.3|เทคโนโลยีธุรกิจดิจิทัล|นางสาวผ่องพรรณ จันทร์สมร',
+    '672191002|ทธ.67.2|ปวช.3|เทคโนโลยีธุรกิจดิจิทัล|นางสาวผ่องพรรณ จันทร์สมร',
+    '682010101|ชย.68.1|ปวช.2|ช่างยนต์|นายธันวา มีสกุล',
+    '682010102|ชย.68.2|ปวช.2|ช่างยนต์|นางสาววริศรา ดีนาน',
+    '682010103|ชย.68.3|ปวช.2|ช่างยนต์|นายภาณุวัตร นิโรภาส',
+    '682010104|ชย.68.4(ผู้เข้าเรียน67)|ปวช.2|ช่างยนต์|นายยุทธพล โสวัตร์',
+    '682010201|ชก.68.1|ปวช.2|ช่างกลโรงงาน|นางสาวเจนจิรา ผ่านสำแดง',
+    '682010202|ชก.68.2|ปวช.2|ช่างกลโรงงาน|นางสาวกัญญาภัค ไชยเพชร',
+    '682010203|ชก.68.3|ปวช.2|ช่างกลโรงงาน|นายณัฐวัฒน์ เพิ่มพูน',
+    '682010301|ชช.68.1(ทวิ)|ปวช.2|ช่างเชื่อมโลหะ|นางสาวพรรณธร พลเคน',
+    '682010401|ชฟ.68.1|ปวช.2|ช่างไฟฟ้า|นายเริงฤทธิ์ กิจไพบูลทวี',
+    '682010402|ชฟ.68.2|ปวช.2|ช่างไฟฟ้า|นายอภิชาติ เกษม',
+    '682010403|ชฟ.68.3|ปวช.2|ช่างไฟฟ้า|นายอภิชาติ เกษม',
+    '682010404|ชฟ.68.4(ผู้เข้าเรียน67)|ปวช.2|ช่างไฟฟ้า|นางภัทราภรณ์ แก้วเกษการณ์',
+    '682010501|ชอ.68.1|ปวช.2|อิเล็กทรอนิกส์|นายศิริพงศ์ ชาลีน้อย',
+    '682011101|ชบ.68.1|ปวช.2|ช่างซ่อมบำรุง|นายภาณุพงศ์ พุแค',
+    '682012701|ชม.68.1(ทวิ)|ปวช.2|เมคคาทรอนิกส์และหุ่นยนต์|นายณันฐกานต์ โมธินา',
+    '682014301|ยฟ.68.1(ทวิ)|ปวช.2|ยานยนต์ไฟฟ้า|นางสาวรัตน์ตะวัน วงศ์ณรัตน์',
+    '682020101|บช.68.1|ปวช.2|การบัญชี|นางสาวสุภาวดี ผดุงเวช',
+    '682020102|บช.68.2(ผู้เข้าเรียน67)|ปวช.2|การบัญชี|นางวทันยา พลายละหาร',
+    '682020201|กต.68.1|ปวช.2|การตลาด|นางสาวสุนิสา อ่อนสิงห์',
+    '682190101|ชท.68.1|ปวช.2|เทคโนโลยีสารสนเทศ|นายวิศรุต ไวโสภา',
+    '682190102|ชท.68.2(ผู้เข้าเรียน67)|ปวช.2|เทคโนโลยีสารสนเทศ|นางสาวอรอุมา ปลื้มจิตร์',
+    '682190901|ชค.68.1|ปวช.2|ช่างเทคนิคคอมพิวเตอร์|นายวสุภัทร กุลเมือง',
+    '682191001|ทธ.68.1|ปวช.2|เทคโนโลยีธุรกิจดิจิทัล|นางสาวเมธาวี สุมโนจิตราภรณ์',
+    '682191002|ทธ.68.2|ปวช.2|เทคโนโลยีธุรกิจดิจิทัล|นางสาวเมธาวี สุมโนจิตราภรณ์',
+    '692010101|ชย.69.1|ปวช.1|ช่างยนต์|นายวิษณุ ทองมา',
+    '692010102|ชย.69.2|ปวช.1|ช่างยนต์|นายเชษฐา ส่งพุ่ม',
+    '692010201|ชก.69.1|ปวช.1|ช่างกลโรงงาน|นางสาวกมลเนตร ดวงคันที',
+    '692010202|ชก.69.2|ปวช.1|ช่างกลโรงงาน|นายจิรศักดิ์ แขมโค้ง',
+    '692010203|ชก.69.3|ปวช.1|ช่างกลโรงงาน|นางกาญจนา มีสุวรรณ์',
+    '692010204|ชก.69.4|ปวช.1|ช่างกลโรงงาน|นางกาญจนา มีสุวรรณ์',
+    '692010205|ชก.69.5|ปวช.1|ช่างกลโรงงาน|นายสุรพัฒน์ คำจันทร์',
+    '692010301|ชช.69.1(ทวิ)|ปวช.1|ช่างเชื่อมโลหะ|นายชาติชาย หัวดอน',
+    '692010401|ชฟ.69.1|ปวช.1|ช่างไฟฟ้า|นายกฤษฎา โชติวงษ์',
+    '692010402|ชฟ.69.2|ปวช.1|ช่างไฟฟ้า|นายกฤษฎา โชติวงษ์',
+    '692010403|ชฟ.69.3|ปวช.1|ช่างไฟฟ้า|นายกฤษฎา โชติวงษ์',
+    '692010404|ชฟ.69.4(ผู้เข้าเรียน68)|ปวช.1|ช่างไฟฟ้า|นายอภิชาติ เกษม',
+    '692011101|ชบ.69.1|ปวช.1|ช่างซ่อมบำรุง|นายอนุชิต ทองสุข',
+    '692012701|ชม.69.1(ทวิ)|ปวช.1|เมคคาทรอนิกส์และหุ่นยนต์|นายคมสันต์ ลออวิไล',
+    '692014301|ยฟ.69.1(ทวิ)|ปวช.1|ยานยนต์ไฟฟ้า|นางสาวนิศาชล ฟักไข่',
+    '692020101|บช.69.1|ปวช.1|การบัญชี|นางสาวปริสา เหลืองธรรมชาติ;ณัฐวดี สุมโนจิตราภรณ์',
+    '692020201|กต.69.1|ปวช.1|การตลาด|นางสาวศิรินทร์ภรณ์ คำหนัน',
+    '692190901|ชค.69.1|ปวช.1|ช่างเทคนิคคอมพิวเตอร์|นายคฤหบดี บุ้งทิม',
+    '692191001|ทธ.69.1|ปวช.1|เทคโนโลยีธุรกิจดิจิทัล|นางสาวพรพิมล คงชูดี',
+    '702010101|ชย.70.1|ปวช.1|ช่างยนต์|นายยุทธพล โสวัตร์',
+    '702010102|ชย.70.2|ปวช.1|ช่างยนต์|นายยุทธพล โสวัตร์',
+    '702010103|ชย.70.3|ปวช.1|ช่างยนต์|นายยุทธพล โสวัตร์',
+    '702010201|ชก.70.1|ปวช.1|ช่างกลโรงงาน|นายประเสริฐ บรรจง',
+    '702010202|ชก.70.2|ปวช.1|ช่างกลโรงงาน|นายประเสริฐ บรรจง',
+    '702010203|ชก.70.3|ปวช.1|ช่างกลโรงงาน|นายประเสริฐ บรรจง',
+    '702010204|ชก.70.4|ปวช.1|ช่างกลโรงงาน|นายประเสริฐ บรรจง',
+    '702010205|ชก.70.5(ทวิภาคี)|ปวช.1|ช่างกลโรงงาน|นายประเสริฐ บรรจง',
+    '702010301|ชช.70.1(ทวิภาคี)|ปวช.1|ช่างเชื่อมโลหะ|นายชาติชาย หัวดอน',
+    '702010401|ชฟ.70.1|ปวช.1|ช่างไฟฟ้า|นายเริงฤทธิ์ กิจไพบูลทวี',
+    '702010402|ชฟ.70.2|ปวช.1|ช่างไฟฟ้า|นายเริงฤทธิ์ กิจไพบูลทวี',
+    '702010403|ชฟ.70.3|ปวช.1|ช่างไฟฟ้า|นายเริงฤทธิ์ กิจไพบูลทวี',
+    '702010404|ชฟ.70.4|ปวช.1|ช่างไฟฟ้า|นายเริงฤทธิ์ กิจไพบูลทวี',
+    '702010501|ชอ.70.1|ปวช.1|อิเล็กทรอนิกส์|นายศิริพงศ์ ชาลีน้อย',
+    '702011101|ชบ.70.1|ปวช.1|ช่างซ่อมบำรุง|นายสันติ ปรางแก้ว',
+    '702012701|ชม.70.1(ทวิภาคี)|ปวช.1|เมคคาทรอนิกส์และหุ่นยนต์|นายเดชาธร พิมาทัย',
+    '702014301|ยฟ.70.1(ทวิภาคี)|ปวช.1|ยานยนต์ไฟฟ้า|นายภาคภูมิ ทับสีหา',
+    '702020101|บช.70.1|ปวช.1|การบัญชี|นางสาวกชรัตน์ แหวนทับทิม',
+    '702020201|กต.70.1|ปวช.1|การตลาด|นางสาวเบญจวรรณ ชูมงคล',
+    '702190901|ชค.70.1|ปวช.1|ช่างเทคนิคคอมพิวเตอร์|นายกนก ทองเนื้อดี',
+    '702191001|ทธ.70.1|ปวช.1|เทคโนโลยีธุรกิจดิจิทัล|นางสาวผ่องพรรณ จันทร์สมร',
+    '702191002|ทธ.70.2|ปวช.1|เทคโนโลยีธุรกิจดิจิทัล|นางสาวผ่องพรรณ จันทร์สมร',
+    '663010402|สฟค.66.2|ปวส.2|ไฟฟ้าการควบคุมทางอุตสาหกรรม|นายเริงฤทธิ์ กิจไพบูลทวี',
+    '663011103|สต.66.1|ปวส.2|เทคโนโลยีวิศวกรรมซ่อมบำรุงอุตสาหกรรม|',
+    '673010101|สชย.67.1(ทวิภาคี)|ปวส.2|เทคนิคเครื่องกล|นายเชษฐา ส่งพุ่ม',
+    '673010204|สม.67.1|ปวส.2|เทคนิคการผลิต|นายสุรพัฒน์ คำจันทร์',
+    '673010302|สช.67.1(ทวิภาคี)|ปวส.2|เทคนิคโลหะ|ว่าที่ร้อยตรีรัตนวิทย์ ชัยเสนา',
+    '673011101|สทต.67.1|ปวส.2|เทคนิคอุตสาหกรรม|นายพรหม สอนมาลี',
+    '673011102|สทต.67.2|ปวส.2|เทคนิคอุตสาหกรรม|นายภาณุพงศ์ พุแค',
+    '673011103|สต.67.1|ปวส.2|เทคนิคอุตสาหกรรม|นายสันติ ปรางแก้ว',
+    '673014301|สยฟ.67.1(ม.6ต่างสาขา)|ปวส.2|เทคนิคยานยนต์ไฟฟ้า|นายวิษณุ ทองมา',
+    '683010101|สชย.68.1(ทวิภาคี)|ปวส.2|เทคนิคเครื่องกล|นายสมเกียรติ์ พันธุ์น้อย',
+    '683010102|สย.68.1(ทวิภาคี)|ปวส.2|เทคนิคเครื่องกล|นายสมเกียรติ์ พันธุ์น้อย',
+    '683010201|สกม.68.1|ปวส.2|เทคนิคการผลิต|นายจีรวัฒน์ วจีสัตย์',
+    '683010202|สกม.68.2|ปวส.2|เทคนิคการผลิต|นายจีรวัฒน์ วจีสัตย์',
+    '683010203|สกม.68.3(ทวิภาคี)|ปวส.2|เทคนิคการผลิต|นายประเสริฐ บรรจง',
+    '683010204|สม.68.1|ปวส.2|เทคนิคการผลิต|นายภาณุวัฒน์ ศรีคำ',
+    '683010205|สม.68.2|ปวส.2|เทคนิคการผลิต|นางสาวศิริลักษณ์ ตั้งจังตระกูล',
+    '683010301|สชช.68.1(ทวิภาคี)|ปวส.2|เทคนิคโลหะ|นางสาวพรรณธร พลเคน',
+    '683010302|สช.68.1(ทวิภาคี)|ปวส.2|เทคนิคโลหะ|นางสาวพรรณธร พลเคน',
+    '683010401|สฟค.68.1|ปวส.2|ไฟฟ้า|นายวัชระ ศิริวงษ์',
+    '683010402|สฟค.68.2|ปวส.2|ไฟฟ้า|นายเอกชัย สร้างคำ',
+    '683010403|สฟค.68.3|ปวส.2|ไฟฟ้า|นายมงคล ผลพุด',
+    '683010405|สฟ.68.1|ปวส.2|ไฟฟ้า|นายภาสรรค์ แก้ววิเศษ',
+    '683010406|สฟ.68.2|ปวส.2|ไฟฟ้า|นายภาสรรค์ แก้ววิเศษ',
+    '683010501|สออ.68.1|ปวส.2|เทคโนโลยีอิเล็กทรอนิกส์|นายมนูภัณฑ์ อยู่ยั่งยืน',
+    '683010502|สอ.68.1|ปวส.2|เทคโนโลยีอิเล็กทรอนิกส์|นายมนูภัณฑ์ อยู่ยั่งยืน',
+    '683011101|สทอ.68.1|ปวส.2|เทคนิคอุตสาหกรรม|นายสุรเดช สำเนียงเพราะ',
+    '683011103|ทอ.68.1|ปวส.2|เทคนิคอุตสาหกรรม|นางสาววิภาวี สุวรรณรัตน์',
+    '683011104|ทอ.68.2|ปวส.2|เทคนิคอุตสาหกรรม|นางสาวธนัชพร วงษ์มหา',
+    '683012701|สมค.68.1(ทวิภาคี)|ปวส.2|เมคคาทรอนิกส์และหุ่นยนต์|นางสาวเมธิณี แสงประดิษฐ์',
+    '683012702|สมค.68.2(ม.6ทวิภาคี)|ปวส.2|เมคคาทรอนิกส์และหุ่นยนต์|นางสาวอ่อนนุช ทองพูน',
+    '683014301|สยฟ68.1(ม.6ทวิภาคี)|ปวส.2|เทคนิคยานยนต์ไฟฟ้า|นายภาคภูมิ ทับสีหา',
+    '683020101|สบช.68.1|ปวส.2|การบัญชี|นางสาวปริสา เหลืองธรรมชาติ',
+    '683020102|สบ.68.1|ปวส.2|การบัญชี|นางสาวกชรัตน์ แหวนทับทิม',
+    '683020201|สกล.68.1|ปวส.2|การตลาด|นางสาวเบญจวรรณ ชูมงคล',
+    '683020202|สก.68.1|ปวส.2|การตลาด|นางสาวเบญจวรรณ ชูมงคล',
+    '683190101|สทส.68.1|ปวส.2|เทคโนโลยีสารสนเทศ|นายวิศรุต ไวโสภา',
+    '683190102|สท.68.1|ปวส.2|เทคโนโลยีสารสนเทศ|นายวิศรุต ไวโสภา',
+    '683190901|สทค.68.1|ปวส.2|เทคโนโลยีคอมพิวเตอร์|นายเอกราช เขียวทอง',
+    '683190902|สค.68.1|ปวส.2|เทคโนโลยีคอมพิวเตอร์|นายกนก ทองเนื้อดี',
+    '683191001|สทธ.68.1|ปวส.2|เทคโนโลยีธุรกิจดิจิทัล|นายสุรศักดิ์ มะหังสา',
+    '683191003|สธ.68.1|ปวส.2|เทคโนโลยีธุรกิจดิจิทัล|นางสาวผ่องพรรณ จันทร์สมร',
+    '693010101|สชย.69.1(ทวิภาคี)|ปวส.1|เทคนิคเครื่องกล|นายชิตมงคล พงษ์สิงห์',
+    '693010102|สย.69.1(ทวิภาคี)|ปวส.1|เทคนิคเครื่องกล|นายชิตมงคล พงษ์สิงห์',
+    '693010201|สกม.69.1|ปวส.1|เทคนิคการผลิต|นายฉัตรชัย สมพงศ์',
+    '693010203|สกม.69.3(ทวิภาคี)|ปวส.1|เทคนิคการผลิต|นายประเสริฐ บรรจง',
+    '693010205|สม.69.1|ปวส.1|เทคนิคการผลิต|นายชายชาญ รอสูงเนิน',
+    '693010301|สชช.69.1(ทวิภาคี)|ปวส.1|เทคนิคโลหะ|ว่าที่ร้อยตรีรัตนวิทย์ ชัยเสนา',
+    '693010302|สช.69.1(ทวิภาคี)|ปวส.1|เทคนิคโลหะ|ว่าที่ร้อยตรีรัตนวิทย์ ชัยเสนา',
+    '693010401|สฟค.69.1|ปวส.1|ไฟฟ้า|นายศุภเลิศ ฉายา',
+    '693010402|สฟค.69.2|ปวส.1|ไฟฟ้า|นายองศา ลี้สมบูรณ์วงศ์',
+    '693010403|สฟค.69.3|ปวส.1|ไฟฟ้า|นายองศา ลี้สมบูรณ์วงศ์',
+    '693010404|สฟค.69.4|ปวส.1|ไฟฟ้า|นายเอกชัย สร้างคำ',
+    '693010405|สฟค.69.5(ทวิภาคี)|ปวส.1|ไฟฟ้า|นายศุภเลิศ ฉายา',
+    '693010406|สฟ.69.1|ปวส.1|ไฟฟ้า|นายมงคล ผลพุด;แพรมน จันทรจามร',
+    '693010407|สฟ.69.2|ปวส.1|ไฟฟ้า|นางภัทราภรณ์ แก้วเกษการณ์',
+    '693010408|สฟ.69.3|ปวส.1|ไฟฟ้า|นายวัชระ ศิริวงษ์',
+    '693010501|สออ.69.1|ปวส.1|เทคโนโลยีอิเล็กทรอนิกส์|นายวรากร พรมจิ๋ว',
+    '693010502|สอ.69.1|ปวส.1|เทคโนโลยีอิเล็กทรอนิกส์|นายศิริพงศ์ ชาลีน้อย',
+    '693011101|สทอ.69.1|ปวส.1|เทคนิคอุตสาหกรรม|นายพรหม สอนมาลี',
+    '693011102|สทอ.69.2(ผู้เข้าเรียน68)|ปวส.1|เทคนิคอุตสาหกรรม|นายสุรเดช สำเนียงเพราะ',
+    '693011103|ทอ.69.1|ปวส.1|เทคนิคอุตสาหกรรม|นายสันติ ปรางแก้ว',
+    '693012701|สมค.69.1(ทวิภาคี)|ปวส.1|เมคคาทรอนิกส์และหุ่นยนต์|นางสาวจิดาภา มะลิเสือ',
+    '693012702|สมค.69.2(ม.6ทวิภาคี)|ปวส.1|เมคคาทรอนิกส์และหุ่นยนต์|นางสาวจิดาภา มะลิเสือ',
+    '693014301|สยฟ.69.1(ทิวภาคี)|ปวส.1|เทคนิคยานยนต์ไฟฟ้า|นายภาคภูมิ ทับสีหา',
+    '693020101|สบช.69.1|ปวส.1|การบัญชี|นางสาวณัฐณิชา รักภูมิ',
+    '693020102|สบ.69.1|ปวส.1|การบัญชี|นางวทันยา พลายละหาร',
+    '693020103|สบ.69.2(ผู้เข้าเรียน68)|ปวส.1|การบัญชี|นางสาวกชรัตน์ แหวนทับทิม',
+    '693020201|สกล.69.1|ปวส.1|การตลาด|นางสาวเบญจวรรณ ชูมงคล',
+    '693020202|สก.69.1|ปวส.1|การตลาด|นางสาวสุนิสา อ่อนสิงห์',
+    '693190101|สทส.69.1|ปวส.1|เทคโนโลยีสารสนเทศ|นางสาวอรอุมา ปลื้มจิตร์',
+    '693190102|สท.69.1|ปวส.1|เทคโนโลยีสารสนเทศ|นางสาวอรอุมา ปลื้มจิตร์',
+    '693190901|สทค.69.1|ปวส.1|เทคโนโลยีคอมพิวเตอร์|นายวสุภัทร กุลเมือง',
+    '693190902|สค.69.1|ปวส.1|เทคโนโลยีคอมพิวเตอร์|นายวสุภัทร กุลเมือง',
+    '693191001|สทธ.69.1|ปวส.1|เทคโนโลยีธุรกิจดิจิทัล|นางสาวผ่องพรรณ จันทร์สมร;กฤตยาภรณ์ ต้องประสงค์',
+    '693191002|สทธ.69.2(ทวิภาคี)|ปวส.1|เทคโนโลยีธุรกิจดิจิทัล|นางสาวผ่องพรรณ จันทร์สมร',
+    '693191003|สธ.69.1|ปวส.1|เทคโนโลยีธุรกิจดิจิทัล|นางสาวเมธาวี สุมโนจิตราภรณ์;วิกรม จิตรัก',
+    '693191004|สทธ.69.3|ปวส.1|เทคโนโลยีธุรกิจดิจิทัล|นางสาวผ่องพรรณ จันทร์สมร'
+  ];
+  // สาขาวิชาตามหลักสูตร -> ชื่อแผนกวิชาในระบบ
+  var COURSE_DEPT = {
+    'ยานยนต์': 'ช่างยนต์', 'เทคนิคเครื่องกล': 'ช่างยนต์',
+    'เครื่องมือกล': 'ช่างกลโรงงาน', 'เทคนิคการผลิต': 'ช่างกลโรงงาน',
+    'โครงสร้าง': 'ช่างเชื่อมโลหะ', 'เทคนิคโลหะ': 'ช่างเชื่อมโลหะ',
+    'ไฟฟ้ากำลัง': 'ช่างไฟฟ้ากำลัง', 'ช่างไฟฟ้า': 'ช่างไฟฟ้ากำลัง', 'ไฟฟ้า': 'ช่างไฟฟ้ากำลัง', 'ไฟฟ้าการควบคุมทางอุตสาหกรรม': 'ช่างไฟฟ้ากำลัง',
+    'อิเล็กทรอนิกส์': 'ช่างอิเล็กทรอนิกส์', 'เทคโนโลยีอิเล็กทรอนิกส์': 'ช่างอิเล็กทรอนิกส์',
+    'คอมพิวเตอร์ธุรกิจ': 'เทคโนโลยีธุรกิจดิจิทัล',
+    'ซ่อมบำรุงอุตสาหกรรม': 'ช่างซ่อมบำรุง', 'เทคนิคอุตสาหกรรม': 'ช่างซ่อมบำรุง', 'เทคโนโลยีวิศวกรรมซ่อมบำรุงอุตสาหกรรม': 'ช่างซ่อมบำรุง',
+    'เทคนิคยานยนต์ไฟฟ้า': 'ยานยนต์ไฟฟ้า', 'ช่างเทคนิคคอมพิวเตอร์': 'เทคโนโลยีคอมพิวเตอร์'
+  };
+  var GROUPS = GROUP_DATA.map(function (l) {
+    var a = l.split('|');
+    return { code: a[0], name: a[1], level: a[2], course: a[3], dept: COURSE_DEPT[a[3]] || a[3], advisors: a[4] ? a[4].split(';') : [] };
+  });
+  function groupKey(v) { return String(v || '').replace(/\s+/g, '').replace(/\(.*?\)/g, ''); }
+  // ค้นหากลุ่มเรียนด้วยรหัสกลุ่ม (เช่น 692010101) หรือชื่อย่อ (เช่น ชย.69.1)
+  function groupByCode(v) {
+    v = String(v || '').trim();
+    if (!v) return null;
+    var i;
+    for (i = 0; i < GROUPS.length; i++) if (GROUPS[i].code === v || GROUPS[i].name === v) return GROUPS[i];
+    var k = groupKey(v);
+    for (i = 0; i < GROUPS.length; i++) if (groupKey(GROUPS[i].name) === k) return GROUPS[i];
+    return null;
+  }
+  // ชื่อบุคคลสำหรับเปรียบเทียบ: ตัดช่องว่างและคำนำหน้าชื่อ
+  function nameKey(n) {
+    return String(n || '').replace(/\s+/g, '').replace(/^(ว่าที่ร้อยตรีหญิง|ว่าที่ร้อยตรี|ว่าที่ร\.ต\.หญิง|ว่าที่ร\.ต\.|ดร\.|นางสาว|น\.ส\.|นาย|นาง|ครู)/, '');
+  }
+
   // เกณฑ์เหรียญเริ่มต้น (ปรับได้ในเมนู ตั้งค่าระบบ)
   var DEFAULT_MINS = { bronze: 40, silver: 60, gold: 80 };
   var MEDALS = [
@@ -79,7 +290,7 @@ var TLD = (function () {
 
   // โครงสร้างตาราง (ชื่อคอลัมน์ใน Google Sheets)
   var SCHEMA = {
-    users: ['id', 'name', 'role', 'dept', 'level', 'advisorId', 'passHash', 'active', 'createdAt', 'qrVer', 'portfolio'],
+    users: ['id', 'name', 'role', 'dept', 'level', 'advisorId', 'passHash', 'active', 'createdAt', 'qrVer', 'portfolio', 'group'],
     deeds: ['id', 'studentId', 'studentName', 'dept', 'level', 'date', 'category', 'points', 'detail', 'impact',
             'learned', 'imageUrl', 'status', 'recordedById', 'recordedByName', 'reviewNote', 'reviewedBy',
             'createdAt', 'updatedAt', 'year'],
@@ -230,7 +441,7 @@ var TLD = (function () {
       return u;
     }
     function publicUser(u) {
-      return { id: u.id, name: u.name, role: u.role, dept: u.dept, level: u.level, advisorId: u.advisorId, active: isActive(u) };
+      return { id: u.id, name: u.name, role: u.role, dept: u.dept, level: u.level, advisorId: u.advisorId, group: u.group || '', active: isActive(u) };
     }
     /* ---------- ปีการศึกษา ---------- */
     function curYear() { return YEAR.current; }
@@ -267,6 +478,7 @@ var TLD = (function () {
       var p = pts[u.id] || 0, md = medalOf(p), nx = nextMedal(p);
       return {
         id: u.id, name: u.name, dept: u.dept, level: u.level, advisorId: u.advisorId,
+        group: u.group || '', groupName: (groupByCode(u.group) || {}).name || '',
         advisorName: (tnames && tnames[u.advisorId]) || '', points: p, count: (cnt && cnt[u.id]) || 0,
         medal: md ? md.key : '', next: nx ? nx.key : '', need: nx ? nx.min - p : 0
       };
@@ -340,7 +552,57 @@ var TLD = (function () {
       if (t && t.role !== 'student') return t.id;
       var list = users();
       for (var i = 0; i < list.length; i++) if (list[i].role !== 'student' && str(list[i].name) === v) return list[i].id;
+      var k = nameKey(v);
+      for (i = 0; i < list.length; i++) if (list[i].role !== 'student' && k && nameKey(list[i].name) === k) return list[i].id;
       return null;
+    }
+
+    /* ---------- กลุ่มเรียน -> ครูที่ปรึกษา ---------- */
+    // ดัชนีชื่อครู (ตัดคำนำหน้า/ช่องว่าง) -> รหัสครู
+    function teacherIndex() {
+      var m = {};
+      users().forEach(function (u) { if (u.role !== 'student' && isActive(u)) { var k = nameKey(u.name); if (k && !m[k]) m[k] = u.id; } });
+      return m;
+    }
+    function groupAdvisorIds(g, idx) {
+      var out = [];
+      (g ? g.advisors : []).forEach(function (n) { var id = idx[nameKey(n)]; if (id && out.indexOf(id) < 0) out.push(id); });
+      return out;
+    }
+    // ครูที่ปรึกษาของกลุ่ม: ถ้าครูปัจจุบันเป็นหนึ่งในครูของกลุ่มอยู่แล้วให้คงไว้ ไม่เช่นนั้นใช้ครูคนแรกของกลุ่ม
+    function groupAdvisor(g, cur, idx) {
+      var ids = groupAdvisorIds(g, idx || teacherIndex());
+      return cur && ids.indexOf(cur) >= 0 ? cur : (ids[0] || '');
+    }
+    // กลุ่มเรียนที่เป็นไปได้ของนักศึกษา (ระดับชั้น + แผนกวิชาตรงกัน, เลือกรุ่นปีที่ตรงกับระดับชั้นก่อน)
+    function groupCandidates(u) {
+      var dk = deptKey(u.dept);
+      if (!dk || LEVELS.indexOf(u.level) < 0) return [];
+      var list = GROUPS.filter(function (g) { return g.level === u.level && (deptKey(g.dept) === dk || deptKey(g.course) === dk); });
+      var n = Number(String(u.level).slice(-1)), cohort = String((curYear() - n + 1) % 100);
+      var same = list.filter(function (g) { return g.code.slice(0, 2) === cohort; });
+      return same.length ? same : list;
+    }
+    function guessGroup(u, idx) {
+      var g = groupByCode(u.group);
+      if (g) return { group: g };
+      var c = groupCandidates(u);
+      if (c.length === 1) return { group: c[0] };
+      if (u.advisorId) {
+        var hit = c.filter(function (x) { return groupAdvisorIds(x, idx).indexOf(u.advisorId) >= 0; });
+        if (hit.length === 1) return { group: hit[0] };
+      }
+      // ระบุกลุ่มไม่ได้ แต่ทุกกลุ่มที่เป็นไปได้มีครูที่ปรึกษาหลักคนเดียวกัน -> ใช้ครูคนนั้นได้
+      var firsts = {};
+      c.forEach(function (x) { firsts[groupAdvisorIds(x, idx)[0] || ''] = 1; });
+      var keys = Object.keys(firsts);
+      return { group: null, candidates: c, advisorId: keys.length === 1 && keys[0] ? keys[0] : '' };
+    }
+    function groupList(idx) {
+      idx = idx || teacherIndex();
+      return GROUPS.map(function (g) {
+        return { code: g.code, name: g.name, level: g.level, course: g.course, dept: canonDept(g.dept), advisors: g.advisors.slice(), advisorId: groupAdvisorIds(g, idx)[0] || '' };
+      });
     }
     function qrItem(u) { return { id: u.id, name: u.name, dept: u.dept, level: u.level, sig: qrSig(env.secret(), u.id, u.qrVer) }; }
 
@@ -352,6 +614,7 @@ var TLD = (function () {
           teachers: users().filter(function (u) { return u.role === 'teacher' && isActive(u); })
             .map(function (u) { return { id: u.id, name: u.name, dept: u.dept }; }),
           depts: DEPTS.slice(),
+          groups: groupList(),
           medals: { bronze: medalByKey('bronze').min, silver: medalByKey('silver').min, gold: medalByKey('gold').min },
           cert: certSettings(SETTINGS),
           cats: CATEGORIES.map(function (c) { return JSON.parse(JSON.stringify(c)); }),
@@ -439,7 +702,10 @@ var TLD = (function () {
         if (DEPTS.indexOf(p.dept) < 0) fail('กรุณาเลือกแผนกวิชา');
         if (LEVELS.indexOf(p.level) < 0) fail('กรุณาเลือกระดับชั้น');
         if (findUser(id)) fail('รหัสนี้ลงทะเบียนแล้ว หากลืมรหัสผ่านโปรดติดต่อครูที่ปรึกษา');
-        var u = { id: id, name: name, role: 'student', dept: p.dept, level: p.level, advisorId: str(p.advisorId, 20),
+        var g = groupByCode(p.group);
+        if (str(p.group) && !g) fail('ไม่พบกลุ่มเรียนที่เลือก');
+        var u = { id: id, name: name, role: 'student', dept: p.dept, level: p.level, group: g ? g.code : '',
+                  advisorId: (g && groupAdvisor(g, str(p.advisorId, 20))) || str(p.advisorId, 20),
                   passHash: hashPassword(id, pw), active: '1', createdAt: nowIso(), qrVer: '0' };
         db.insert('users', u); db.bump();
         return { token: makeToken(u), user: publicUser(u) };
@@ -596,7 +862,13 @@ var TLD = (function () {
       students: function (p) {
         var u = auth(p, ['teacher', 'admin']);
         var list = students(yr(p));
-        if (p.mine) list = list.filter(function (s) { return s.advisorId === u.id; });
+        if (p.mine) {
+          var myKey = nameKey(u.name);   // รวมนักศึกษาในกลุ่มเรียนที่เป็นครูที่ปรึกษาร่วม
+          list = list.filter(function (s) {
+            var g = groupByCode(s.group);
+            return s.advisorId === u.id || (g && g.advisors.some(function (n) { return nameKey(n) === myKey; }));
+          });
+        }
         return list.sort(function (a, b) { return b.points - a.points || String(a.id).localeCompare(String(b.id)); });
       },
 
@@ -676,6 +948,10 @@ var TLD = (function () {
         var data = { name: str(p.name, 120), role: p.role, dept: str(p.dept, 80), level: str(p.level, 20),
                      advisorId: str(p.advisorId, 20), active: p.active === false || p.active === '0' ? '0' : '1' };
         if (!data.name) fail('กรุณากรอกชื่อ');
+        var sg = p.role === 'student' ? groupByCode(p.group) : null;
+        if (p.role === 'student' && str(p.group) && !sg) fail('ไม่พบกลุ่มเรียนที่เลือก');
+        data.group = sg ? sg.code : '';
+        if (sg && !data.advisorId) data.advisorId = groupAdvisor(sg, '');
         if (p.password) {
           if (String(p.password).length < 4) fail('รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร');
           data.passHash = hashPassword(ex ? ex.id : id, p.password);
@@ -692,16 +968,81 @@ var TLD = (function () {
         return { done: true };
       },
 
+      // ปรับครูที่ปรึกษาของนักศึกษาทุกคนให้ตรงกับกลุ่มเรียน (ตาราง GROUPS)
+      // dryRun = true → แสดงผลอย่างเดียว ไม่บันทึก · createTeachers = true → สร้างบัญชีครูที่ยังไม่มีในระบบ (รหัสผ่าน = รหัสครู)
+      syncGroups: function (p) {
+        auth(p, ['admin']);
+        var dry = p.dryRun === true || p.dryRun === 'true', idx = teacherIndex(), now = nowIso();
+        // ครูที่ปรึกษาในตารางที่ยังไม่มีบัญชีในระบบ
+        var missing = {}, missList = [];
+        GROUPS.forEach(function (g) {
+          g.advisors.forEach(function (n) {
+            var k = nameKey(n);
+            if (!k || idx[k]) return;
+            if (!missing[k]) { missing[k] = { name: n, dept: canonDept(g.dept), groups: [] }; missList.push(missing[k]); }
+            missing[k].groups.push(g.name);
+          });
+        });
+        var created = [];
+        if (p.createTeachers && missList.length) {
+          var used = {}, nextNo = 1;
+          users().forEach(function (u) { used[String(u.id).toLowerCase()] = 1; });
+          var inserts = [];
+          missList.forEach(function (m) {
+            while (used[('T' + ('00' + nextNo).slice(-3)).toLowerCase()]) nextNo++;
+            var tid = 'T' + ('00' + nextNo).slice(-3);
+            used[tid.toLowerCase()] = 1;
+            idx[nameKey(m.name)] = tid;
+            created.push({ id: tid, name: m.name, dept: m.dept, groups: m.groups });
+            inserts.push({ id: tid, name: m.name, role: 'teacher', dept: DEPTS.indexOf(m.dept) >= 0 ? m.dept : '', level: '', advisorId: '',
+              passHash: hashPassword(tid, tid), active: '1', createdAt: now, qrVer: '0', group: '' });
+          });
+          if (!dry) bulk('users', inserts, {});
+        }
+        var names = teacherNames();
+        created.forEach(function (t) { names[t.id] = t.name; });
+        var patches = {}, changes = [], unresolved = [], same = 0;
+        users().forEach(function (u) {
+          if (u.role !== 'student' || !isActive(u)) return;
+          var r = guessGroup(u, idx), g = r.group;
+          var adv = g ? groupAdvisor(g, u.advisorId, idx) : r.advisorId;
+          var patch = {};
+          if (g && u.group !== g.code) patch.group = g.code;
+          if (adv && adv !== u.advisorId) patch.advisorId = adv;
+          if (!g && !adv) {
+            unresolved.push({ id: u.id, name: u.name, dept: u.dept, level: u.level, advisor: names[u.advisorId] || '',
+              reason: r.candidates && r.candidates.length ? 'มีหลายกลุ่มเรียน: ' + r.candidates.map(function (x) { return x.name; }).join(', ') : 'ไม่พบกลุ่มเรียนที่ตรงกับแผนก/ระดับชั้น' });
+            return;
+          }
+          if (!Object.keys(patch).length) { same++; return; }
+          patches[u.id] = patch;
+          changes.push({ id: u.id, name: u.name, dept: u.dept, level: u.level, group: g ? g.name : '',
+            from: names[u.advisorId] || '', to: names[adv] || '', advisorChanged: !!patch.advisorId });
+        });
+        if (!dry && Object.keys(patches).length) bulk('users', [], patches);
+        if (!dry && (created.length || Object.keys(patches).length)) db.bump();
+        var noAdv = GROUPS.filter(function (g) { return !groupAdvisorIds(g, idx).length; }).map(function (g) { return g.name; });
+        return {
+          dryRun: dry, groups: GROUPS.length, same: same,
+          changeCount: changes.length, advisorChanges: changes.filter(function (c) { return c.advisorChanged; }).length,
+          changes: changes.slice(0, 500), unresolvedCount: unresolved.length, unresolved: unresolved.slice(0, 500),
+          missingTeachers: p.createTeachers ? [] : missList, created: created, groupsWithoutAdvisor: noAdv
+        };
+      },
+
       // นำเข้ารายชื่อนักเรียน/ครู ทีละหลายคน  rows: [{id,name,dept,level,advisor,password}]
       importUsers: function (p) {
         auth(p, ['admin']);
         var role = p.role === 'teacher' ? 'teacher' : 'student';
         var rows = p.rows || [];
         if (rows.length > 1000) fail('นำเข้าได้ครั้งละไม่เกิน 1,000 รายการ');
-        var inserts = [], patches = {}, errors = [], added = 0, updated = 0, newDepts = [], seen = {}, now = nowIso();
+        var inserts = [], patches = {}, errors = [], added = 0, updated = 0, newDepts = [], seen = {}, now = nowIso(), tidx = teacherIndex();
         rows.forEach(function (r, i) {
           var id = str(r.id, 20), name = str(r.name, 120), dept = str(r.dept, 80), level = str(r.level, 20);
           var line = (r.line || i + 1);
+          var grp = role === 'student' ? groupByCode(r.group) : null;
+          if (role === 'student' && str(r.group) && !grp) return errors.push({ line: line, msg: 'ไม่พบกลุ่มเรียน "' + r.group + '"' });
+          if (grp) { if (!level) level = grp.level; if (!dept) dept = canonDept(grp.dept); }
           if (!validId(id)) return errors.push({ line: line, msg: 'รหัส "' + id + '" ไม่ถูกต้อง' });
           if (seen[id.toLowerCase()]) return errors.push({ line: line, msg: 'รหัส ' + id + ' ซ้ำในไฟล์' });
           seen[id.toLowerCase()] = 1;
@@ -710,16 +1051,18 @@ var TLD = (function () {
           if (role === 'student' && !level) return errors.push({ line: line, msg: 'ไม่ได้ระบุระดับชั้น' });
           var adv = resolveAdvisor(r.advisor);
           if (adv === null) return errors.push({ line: line, msg: 'ไม่พบครูที่ปรึกษา "' + r.advisor + '"' });
+          if (grp && !adv) adv = groupAdvisor(grp, '', tidx);
           if (dept && DEPTS.indexOf(dept) < 0 && newDepts.indexOf(dept) < 0) newDepts.push(dept);
           var ex = findUser(id);
           if (ex) {
             if (ex.role !== role) return errors.push({ line: line, msg: 'รหัส ' + id + ' เป็นบัญชีบทบาทอื่นอยู่แล้ว' });
             var patch = { name: name, dept: dept || ex.dept, level: level || ex.level, advisorId: adv || ex.advisorId, active: '1' };
+            if (grp) patch.group = grp.code;
             if (r.password) patch.passHash = hashPassword(ex.id, r.password);
             patches[ex.id] = patch; updated++;
           } else {
             inserts.push({ id: id, name: name, role: role, dept: dept, level: role === 'student' ? level : '', advisorId: role === 'student' ? (adv || '') : '',
-              passHash: hashPassword(id, str(r.password) || id), active: '1', createdAt: now, qrVer: '0' });
+              group: grp ? grp.code : '', passHash: hashPassword(id, str(r.password) || id), active: '1', createdAt: now, qrVer: '0' });
             added++;
           }
         });
@@ -846,7 +1189,7 @@ var TLD = (function () {
     var PF_LAYOUTS = ['classic', 'modern', 'timeline', 'minimal'];
     function portfolioOf(u) { try { return JSON.parse(u.portfolio || '{}') || {}; } catch (e) { return {}; } }
 
-    var WRITES = ['register', 'changePassword', 'submitDeed', 'award', 'review', 'saveUser', 'saveSettings', 'importUsers', 'importDeeds', 'resetQr', 'savePortfolio'];
+    var WRITES = ['register', 'changePassword', 'submitDeed', 'award', 'review', 'saveUser', 'saveSettings', 'importUsers', 'importDeeds', 'syncGroups', 'resetQr', 'savePortfolio'];
 
     function handle(p) {
       p = p || {};
@@ -866,7 +1209,7 @@ var TLD = (function () {
   var API_EXPORT = {
     COLLEGE: BRAND.college, APP_NAME: BRAND.appName, APP_SLOGAN: BRAND.slogan, BRAND: BRAND, THEME: THEME, YEAR: YEAR,
     CATEGORIES: CATEGORIES, CAT_ICONS: CAT_ICONS, activeCats: activeCats, academicYear: academicYear, DEPTS: DEPTS,
-    LEVELS: LEVELS, MEDALS: MEDALS, ROLES: ROLES, STATUS: STATUS, SCHEMA: SCHEMA, TEMPLATES: TEMPLATES,
+    LEVELS: LEVELS, GROUPS: GROUPS, groupByCode: groupByCode, nameKey: nameKey, MEDALS: MEDALS, ROLES: ROLES, STATUS: STATUS, SCHEMA: SCHEMA, TEMPLATES: TEMPLATES,
     DEFAULT_CERT: DEFAULT_CERT, DEFAULT_THEME: DEFAULT_THEME, DEFAULT_BRAND: DEFAULT_BRAND,
     sha256: sha256, hashPassword: hashPassword, catById: catById, medalByKey: medalByKey,
     medalOf: medalOf, nextMedal: nextMedal, unlockedMedals: unlockedMedals, applySettings: applySettings,

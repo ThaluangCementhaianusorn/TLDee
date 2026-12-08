@@ -23,6 +23,42 @@
         return '<option value="' + esc(v) + '"' + (String(v) === String(sel) ? ' selected' : '') + '>' + esc(t) + '</option>';
       }).join('');
   }
+  /* ---------- กลุ่มเรียน / ครูที่ปรึกษา ---------- */
+  function groups() { return (S.cfg && S.cfg.groups) || []; }
+  function groupOf(code) { var g = groups(); for (var i = 0; i < g.length; i++) if (g[i].code === code) return g[i]; return null; }
+  function groupName(code) { var g = groupOf(code); return g ? g.name : ''; }
+  // ตัวเลือกกลุ่มเรียน แยกตามระดับชั้น
+  function groupOpts(sel, ph) {
+    var out = '<option value="">' + esc(ph || '— เลือกกลุ่มเรียน —') + '</option>';
+    TLD.LEVELS.forEach(function (lv) {
+      var list = groups().filter(function (g) { return g.level === lv; });
+      if (!list.length) return;
+      out += '<optgroup label="' + esc(lv) + '">' + list.map(function (g) {
+        return '<option value="' + esc(g.code) + '"' + (g.code === sel ? ' selected' : '') + '>' + esc(g.name + ' · ' + g.course + (g.advisors.length ? ' (' + g.advisors.join(', ') + ')' : '')) + '</option>';
+      }).join('') + '</optgroup>';
+    });
+    return out;
+  }
+  // เมื่อเลือกกลุ่มเรียน: เติมระดับชั้น แผนกวิชา และครูที่ปรึกษาให้อัตโนมัติ
+  function bindGroupSelect(form) {
+    var gs = form.querySelector('[name=group]');
+    if (!gs) return;
+    gs.addEventListener('change', function () {
+      var g = groupOf(gs.value);
+      if (!g) return;
+      var set = function (name, v) {
+        var el = form.querySelector('[name=' + name + ']');
+        if (el && v && $$('option', el).some(function (o) { return o.value === v; })) el.value = v;
+      };
+      set('level', g.level); set('dept', g.dept); set('advisorId', g.advisorId);
+    });
+  }
+  // นักศึกษาในที่ปรึกษาของครู (รวมกรณีเป็นครูที่ปรึกษาร่วมของกลุ่มเรียน)
+  function isMyStudent(s, me) {
+    if (s.advisorId === me.id) return true;
+    var g = groupOf(s.group), k = TLD.nameKey(me.name);
+    return !!(g && g.advisors.some(function (n) { return TLD.nameKey(n) === k; }));
+  }
   function cat(id) { return TLD.catById(id) || { id: id, name: id || '-', short: id || '-', icon: 'star', points: 0, color: '#777' }; }
   function medalInfo(k) { return TLD.medalByKey(k); }
   function medalIcon(k, cls) { return UI.medalSvg(medalInfo(k) ? medalInfo(k).key : '', cls); }
@@ -600,12 +636,15 @@
         '<div class="field"><label for="r_name">ชื่อ-นามสกุล</label><input class="input" id="r_name" name="name" placeholder="เช่น นายสมชาย ใจดี" required></div>' +
         '<div class="field"><label for="r_dept">แผนกวิชา</label><select class="input" id="r_dept" name="dept" required>' + opts(TLD.DEPTS, '', '— เลือกแผนกวิชา —') + '</select></div>' +
         '<div class="field"><label for="r_level">ระดับชั้น</label><select class="input" id="r_level" name="level" required>' + opts(TLD.LEVELS, '', '— เลือกระดับชั้น —') + '</select></div>' +
-        '</div><div class="field"><label for="r_adv">ครูที่ปรึกษา</label><select class="input" id="r_adv" name="advisorId">' +
+        '</div><div class="field"><label for="r_group">กลุ่มเรียน</label><select class="input" id="r_group" name="group">' + groupOpts('') + '</select>' +
+        '<small class="muted">เลือกกลุ่มเรียนแล้ว ระบบจะเลือกระดับชั้น แผนกวิชา และครูที่ปรึกษาให้อัตโนมัติ</small></div>' +
+        '<div class="field"><label for="r_adv">ครูที่ปรึกษา</label><select class="input" id="r_adv" name="advisorId">' +
         opts((S.cfg.teachers || []).map(function (t) { return { v: t.id, t: t.name + (t.dept ? ' (' + t.dept + ')' : '') }; }), '', '— ไม่ระบุ —') + '</select></div>' +
         '<div class="grid g2">' + pwField('password', 'ตั้งรหัสผ่าน (อย่างน้อย 4 ตัว)', 'new-password') + pwField('password2', 'ยืนยันรหัสผ่าน', 'new-password') + '</div>' +
         '<button class="btn btn-primary btn-block">' + ic('user') + 'สมัครสมาชิก</button></form>' +
         '<p class="center" style="margin-top:18px">มีบัญชีแล้ว? <a href="#/login"><b>เข้าสู่ระบบ</b></a></p></div></div>';
       bindPw(el);
+      bindGroupSelect($('#rForm'));
       $('#rForm').onsubmit = function (e) {
         e.preventDefault();
         var f = formData(this), btn = $('button.btn', this);
@@ -817,7 +856,7 @@
     var max = TLD.MEDALS[TLD.MEDALS.length - 1].min, pct = Math.min(100, s.points / max * 100);
     var m = medalInfo(s.medal), nx = medalInfo(s.next);
     return '<div class="pc-top">' + medalIcon(s.medal, 'lg') + '<div style="flex:1;min-width:220px"><h2 style="margin:0">' + esc(title) + '</h2>' +
-      '<div style="opacity:.9">' + esc(s.dept) + ' · ' + esc(s.level) + (s.advisorName ? ' · ครูที่ปรึกษา ' + esc(s.advisorName) : '') + '</div>' +
+      '<div style="opacity:.9">' + esc(s.dept) + ' · ' + esc(s.level) + (s.groupName ? ' · กลุ่ม ' + esc(s.groupName) : '') + (s.advisorName ? ' · ครูที่ปรึกษา ' + esc(s.advisorName) : '') + '</div>' +
       '<div style="margin-top:6px" class="row">' + medalTag(s.medal) + '<span class="yr-tag">' + ic('calendar') + yearText(year || TLD.YEAR.current) + '</span></div></div>' +
       '<div class="center"><div class="pc-pts">' + s.points + '</div><div>แต้มสะสม</div></div></div>' +
       '<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + max + '" aria-valuenow="' + s.points + '"><div class="fill" style="width:' + pct + '%"></div>' +
@@ -897,9 +936,9 @@
       return API.call('students', { year: yv(false) }).then(function (list) { self.students = list; self.list(); self.status(); self.summary(); }).catch(handleErr);
     },
     filtered: function () {
-      var q = this.q, mine = this.mine, me = S.user.id;
+      var q = this.q, mine = this.mine, me = S.user;
       return (this.students || []).filter(function (s) {
-        if (mine && s.advisorId !== me) return false;
+        if (mine && !isMyStudent(s, me)) return false;
         return !q || String(s.id).toLowerCase().indexOf(q) >= 0 || String(s.name).toLowerCase().indexOf(q) >= 0;
       });
     },
@@ -908,7 +947,7 @@
       if (!$('#tList')) return;
       $('#tList').innerHTML = list.length ? list.slice(0, 200).map(function (s) {
         return '<button class="stu' + (self.sel === s.id ? ' on' : '') + '" data-id="' + esc(s.id) + '">' + medalIcon(s.medal) +
-          '<span class="who"><b>' + esc(s.name) + '</b><small>' + esc(s.id) + ' · ' + esc(s.dept) + ' · ' + esc(s.level) + '</small></span>' +
+          '<span class="who"><b>' + esc(s.name) + '</b><small>' + esc(s.id) + ' · ' + esc(s.dept) + ' · ' + esc(s.level) + (s.groupName ? ' · ' + esc(s.groupName) : '') + '</small></span>' +
           '<span class="pts">' + s.points + '</span></button>';
       }).join('') : empty(this.mine ? 'ไม่พบนักศึกษาในที่ปรึกษา (ลองยกเลิกตัวกรอง)' : 'ไม่พบนักศึกษา', 'search');
       $$('#tList .stu').forEach(function (b) {
@@ -953,9 +992,9 @@
     },
     sumList: function () {
       var q = $('#sumQ').value.trim().toLowerCase(), dp = $('#sumDept').value, lv = $('#sumLevel').value, md = $('#sumMedal').value;
-      var mine = this.mine, me = S.user.id;
+      var mine = this.mine, me = S.user;
       return (this.students || []).filter(function (s) {
-        if (mine && s.advisorId !== me) return false;
+        if (mine && !isMyStudent(s, me)) return false;
         if (dp && s.dept !== dp) return false;
         if (lv && s.level !== lv) return false;
         if (md && (md === 'none' ? s.medal : s.medal !== md)) return false;
@@ -967,7 +1006,7 @@
       var list = this.sumList(), mine = this.mine;
       $('#tSum').innerHTML = list.length ? '<div class="table-wrap"><table class="tbl cards"><thead><tr><th>รหัส</th><th>ชื่อ-สกุล</th><th>แผนก</th><th>ชั้น</th><th>รายการ</th><th>แต้ม</th><th>เหรียญ</th><th>พิมพ์</th></tr></thead><tbody>' +
         list.map(function (s) {
-          return '<tr><td data-l="รหัส">' + esc(s.id) + '</td><td data-l="ชื่อ"><b>' + esc(s.name) + '</b></td><td data-l="แผนก">' + esc(s.dept) + '</td><td data-l="ชั้น">' + esc(s.level) + '</td>' +
+          return '<tr><td data-l="รหัส">' + esc(s.id) + '</td><td data-l="ชื่อ"><b>' + esc(s.name) + '</b></td><td data-l="แผนก">' + esc(s.dept) + '</td><td data-l="ชั้น">' + esc(s.level) + (s.groupName ? ' · ' + esc(s.groupName) : '') + '</td>' +
             '<td data-l="รายการ" class="num">' + s.count + '</td><td data-l="แต้ม" class="num">' + s.points + '</td><td data-l="เหรียญ">' + medalTag(s.medal) + '</td>' +
             '<td class="act"><div class="row" style="gap:6px;justify-content:flex-end">' +
             (s.medal ? '<button class="btn btn-gold btn-sm" data-cert="' + s.medal + '" data-sid="' + esc(s.id) + '">' + ic('award') + 'เกียรติบัตร</button>' : '') +
@@ -1005,9 +1044,10 @@
         '<div class="section card"><h3>สรุปรายแผนกวิชา</h3><div id="aDeptTbl"></div></div></div>' +
         '<div data-p="users" class="hide"><div class="card"><div class="section-head"><h2>ครูที่ปรึกษาและนักเรียน/นักศึกษา</h2>' +
         '<div class="row"><button class="btn btn-primary btn-sm" id="uAddT">' + ic('plus') + 'เพิ่มครูที่ปรึกษา</button>' +
+        '<button class="btn btn-primary btn-sm" id="uSync">' + ic('refresh') + 'จัดครูที่ปรึกษาตามกลุ่มเรียน</button>' +
         '<button class="btn btn-gold btn-sm" id="uImport">' + ic('sheet') + 'นำเข้ารายชื่อ (Excel/CSV)</button>' +
         '<button class="btn btn-ghost btn-sm" id="uAdd">' + ic('user') + 'เพิ่มผู้ใช้</button></div></div>' +
-        '<div class="filters"><input class="input" id="uQ" placeholder="รหัส/ชื่อ" aria-label="ค้นหาผู้ใช้">' +
+        '<div class="filters"><input class="input" id="uQ" placeholder="รหัส/ชื่อ/กลุ่มเรียน" aria-label="ค้นหาผู้ใช้">' +
         '<select class="input" id="uRole" aria-label="บทบาท">' + opts(Object.keys(TLD.ROLES).map(function (k) { return { v: k, t: TLD.ROLES[k] }; }), '', 'ทุกบทบาท') + '</select>' +
         '<select class="input" id="uDept" aria-label="แผนก">' + opts(TLD.DEPTS, '', 'ทุกแผนกวิชา') + '</select>' +
         '<button class="btn btn-ghost" id="uCards">' + ic('qr') + 'พิมพ์บัตร QR นักศึกษา</button></div><div id="uTable">' + skel(1) + '</div></div></div>' +
@@ -1022,6 +1062,7 @@
       $('#uAdd').onclick = function () { self.userForm(null, 'student'); };
       $('#uAddT').onclick = function () { self.userForm(null, 'teacher'); };
       $('#uImport').onclick = function () { Importer.open(function () { self.refresh(); }); };
+      $('#uSync').onclick = function () { GroupSync.open(function () { self.refresh(); }); };
       $('#uCards').onclick = function () {
         var ids = self.userList().filter(function (u) { return u.role === 'student'; }).map(function (u) { return u.id; });
         if (!ids.length) return toast('ไม่มีนักศึกษาตามตัวกรอง', 'bad');
@@ -1163,7 +1204,7 @@
       return (this.users || []).filter(function (u) {
         if (r && u.role !== r) return false;
         if (dp && u.dept !== dp) return false;
-        return !q || String(u.id).toLowerCase().indexOf(q) >= 0 || String(u.name).toLowerCase().indexOf(q) >= 0;
+        return !q || String(u.id).toLowerCase().indexOf(q) >= 0 || String(u.name).toLowerCase().indexOf(q) >= 0 || groupName(u.group).toLowerCase().indexOf(q) >= 0;
       });
     },
     userTable: function () {
@@ -1177,7 +1218,7 @@
       $('#uTable').innerHTML = '<div class="table-wrap"><table class="tbl cards"><thead><tr><th>รหัส</th><th>ชื่อ</th><th>บทบาท</th><th>แผนก/ชั้น</th><th>ครูที่ปรึกษา / ในที่ปรึกษา</th><th>สถานะ</th><th></th></tr></thead><tbody>' +
         list.slice(0, 600).map(function (u) {
           return '<tr><td data-l="รหัส">' + esc(u.id) + '</td><td data-l="ชื่อ"><b>' + esc(u.name) + '</b></td><td data-l="บทบาท">' + esc(TLD.ROLES[u.role] || u.role) + '</td>' +
-            '<td data-l="แผนก/ชั้น">' + esc(u.dept || '-') + (u.level ? ' · ' + esc(u.level) : '') + '</td>' +
+            '<td data-l="แผนก/ชั้น">' + esc(u.dept || '-') + (u.level ? ' · ' + esc(u.level) : '') + (groupName(u.group) ? ' · <b>' + esc(groupName(u.group)) + '</b>' : '') + '</td>' +
             '<td data-l="ที่ปรึกษา">' + (u.role === 'student' ? esc(names[u.advisorId] || '-') : u.role === 'teacher' ? '<b>' + (adv[u.id] || 0) + '</b> คน' : '-') + '</td>' +
             '<td data-l="สถานะ">' + (u.active ? '<span class="st approved">ใช้งาน</span>' : '<span class="st returned">ระงับ</span>') + '</td>' +
             '<td class="act"><div class="row" style="gap:6px;justify-content:flex-end">' +
@@ -1215,6 +1256,7 @@
         '<div class="field"><label>ชื่อ-นามสกุล</label><input class="input" name="name" value="' + esc(u.name || '') + '" required></div>' +
         '<div class="field"><label>บทบาท</label><select class="input" name="role" id="ufRole">' + opts(Object.keys(TLD.ROLES).map(function (k) { return { v: k, t: TLD.ROLES[k] }; }), u.role) + '</select></div>' +
         '<div class="field"><label>แผนกวิชา</label><select class="input" name="dept">' + opts(TLD.DEPTS, u.dept, '— ไม่ระบุ —') + '</select></div>' +
+        '<div class="field stu-only"><label>กลุ่มเรียน</label><select class="input" name="group">' + groupOpts(u.group, '— ไม่ระบุ —') + '</select></div>' +
         '<div class="field stu-only"><label>ระดับชั้น</label><select class="input" name="level">' + opts(TLD.LEVELS, u.level, '— ไม่ระบุ —') + '</select></div>' +
         '<div class="field stu-only"><label>ครูที่ปรึกษา</label><select class="input" name="advisorId">' + opts(teachers, u.advisorId, '— ไม่ระบุ —') + '</select></div></div>' +
         '<div class="field"><label>' + (isNew ? 'รหัสผ่าน' : 'ตั้งรหัสผ่านใหม่ (เว้นว่างหากไม่เปลี่ยน)') + '</label><input class="input" name="password" type="text" autocomplete="off"' + (isNew ? ' required' : '') + '></div>' +
@@ -1224,6 +1266,7 @@
           var roleSel = $('#ufRole', body);
           var sync = function () { $$('.stu-only', body).forEach(function (x) { x.classList.toggle('hide', roleSel.value !== 'student'); }); };
           roleSel.onchange = sync; sync();
+          bindGroupSelect($('#uForm', body));
           $('#uForm', body).onsubmit = function (e) {
             e.preventDefault();
             var f = formData(this), btn = $('button.btn', this);
@@ -1392,6 +1435,76 @@
   };
 
   /* ---------------- นำเข้ารายชื่อ (Excel / CSV) ---------------- */
+  /* ---------------- จัดครูที่ปรึกษาตามกลุ่มเรียน ---------------- */
+  var GroupSync = {
+    open: function (done) {
+      var self = this;
+      modal('จัดครูที่ปรึกษาให้ตรงกลุ่มเรียน',
+        '<p class="muted">ระบบจะกำหนดกลุ่มเรียนและครูที่ปรึกษาของนักเรียน/นักศึกษาทุกคนตามตาราง “กลุ่มเรียนครูที่ปรึกษา” (' + groups().length + ' กลุ่มเรียน) ' +
+        'ถ้านักศึกษายังไม่มีกลุ่มเรียน ระบบจะเดาจากแผนกวิชาและระดับชั้น (ถ้าชั้นนั้นมีกลุ่มเดียว) ส่วนที่ระบุไม่ได้จะแสดงรายชื่อให้แก้ไขเอง</p>' +
+        '<label class="check" style="margin:10px 0"><input type="checkbox" id="gsCreate"> สร้างบัญชีครูที่ปรึกษาที่ยังไม่มีในระบบให้อัตโนมัติ (รหัส T001, T002… รหัสผ่านเริ่มต้น = รหัสครู)</label>' +
+        '<div id="gsOut">' + skel(1) + '</div>' +
+        '<button class="btn btn-primary btn-block" id="gsGo" disabled>' + ic('save') + 'ยืนยันปรับครูที่ปรึกษา</button>',
+        function (body, close) {
+          var preview = function () {
+            $('#gsGo', body).disabled = true;
+            $('#gsOut', body).innerHTML = skel(1);
+            API.call('syncGroups', { dryRun: true, createTeachers: $('#gsCreate', body).checked }).then(function (r) {
+              $('#gsOut', body).innerHTML = self.render(r);
+              $('#gsGo', body).disabled = !r.changeCount && !r.created.length;
+            }).catch(handleErr);
+          };
+          $('#gsCreate', body).onchange = preview;
+          $('#gsGo', body).onclick = function () {
+            var btn = this; busy(btn, true);
+            API.call('syncGroups', { createTeachers: $('#gsCreate', body).checked }).then(function (r) {
+              busy(btn, false);
+              toast('ปรับข้อมูลนักศึกษา ' + r.changeCount + ' คน' + (r.created.length ? ' · สร้างบัญชีครู ' + r.created.length + ' คน' : ''), 'ok');
+              $('#gsOut', body).innerHTML = self.render(r);
+              btn.disabled = true;
+              if (r.created.length) self.downloadTeachers(r.created);
+              loadConfig();
+              if (done) done();
+            }).catch(function (e) { busy(btn, false); handleErr(e); });
+          };
+          preview();
+        }, null, true);
+    },
+    downloadTeachers: function (list) {
+      downloadCsv([['รหัสครู', 'ชื่อ-นามสกุล', 'แผนกวิชา', 'รหัสผ่านเริ่มต้น', 'กลุ่มเรียนที่ปรึกษา']].concat(list.map(function (t) {
+        return [t.id, t.name, t.dept, t.id, t.groups.join(' ')];
+      })), 'บัญชีครูที่ปรึกษาใหม่_' + today() + '.csv');
+    },
+    render: function (r) {
+      var tbl = function (head, rows) {
+        return '<div class="table-wrap" style="max-height:320px;overflow:auto;margin-bottom:14px"><table class="tbl"><thead><tr>' +
+          head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+          rows.map(function (c) { return '<tr>' + c.map(function (v) { return '<td>' + esc(v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+      };
+      var h = '<div class="item ' + (r.dryRun ? '' : 'okbox') + '" style="margin-bottom:12px"><div class="main">' + ic(r.dryRun ? 'info' : 'check') + ' ' +
+        (r.dryRun ? 'ตัวอย่างก่อนบันทึก: ' : 'บันทึกแล้ว: ') +
+        'ปรับ <b>' + r.changeCount + '</b> คน (เปลี่ยนครูที่ปรึกษา ' + r.advisorChanges + ' คน) · ถูกต้องอยู่แล้ว ' + r.same + ' คน · ระบุไม่ได้ <b>' + r.unresolvedCount + '</b> คน' +
+        (r.created.length ? ' · ' + (r.dryRun ? 'จะสร้าง' : 'สร้าง') + 'บัญชีครู ' + r.created.length + ' คน' : '') + '</div></div>';
+      if (r.missingTeachers.length) {
+        h += '<h4>ครูที่ปรึกษาที่ยังไม่มีบัญชีในระบบ (' + r.missingTeachers.length + ' คน)</h4><p class="muted">นักศึกษาในกลุ่มเหล่านี้จะยังไม่ได้ครูที่ปรึกษา — ติ๊ก “สร้างบัญชีครู” ด้านบน หรือเพิ่ม/แก้ชื่อครูให้ตรงกับตาราง</p>' +
+          tbl(['ชื่อครู', 'แผนกวิชา', 'กลุ่มเรียน'], r.missingTeachers.map(function (t) { return [t.name, t.dept, t.groups.join(', ')]; }));
+      }
+      if (r.created.length) {
+        h += '<h4>บัญชีครูที่' + (r.dryRun ? 'จะ' : '') + 'สร้างใหม่</h4>' + tbl(['รหัส', 'ชื่อครู', 'กลุ่มเรียน'], r.created.map(function (t) { return [t.id, t.name, t.groups.join(', ')]; }));
+      }
+      if (r.changes.length) {
+        h += '<h4>รายการที่ปรับ</h4>' + tbl(['รหัส', 'ชื่อ-สกุล', 'ชั้น', 'กลุ่มเรียน', 'ครูที่ปรึกษาเดิม', 'ครูที่ปรึกษาใหม่'],
+          r.changes.map(function (c) { return [c.id, c.name, c.level, c.group || '-', c.from || '-', c.to || '-']; }));
+      }
+      if (r.unresolved.length) {
+        h += '<h4>ระบุกลุ่มเรียนไม่ได้ (' + r.unresolvedCount + ' คน)</h4><p class="muted">แก้ไขโดยเลือก “กลุ่มเรียน” ในหน้าแก้ไขผู้ใช้ หรือนำเข้ารายชื่อพร้อมคอลัมน์กลุ่มเรียน แล้วกดปุ่มนี้อีกครั้ง</p>' +
+          tbl(['รหัส', 'ชื่อ-สกุล', 'แผนก', 'ชั้น', 'ครูที่ปรึกษาปัจจุบัน', 'สาเหตุ'], r.unresolved.map(function (u) { return [u.id, u.name, u.dept, u.level, u.advisor || '-', u.reason]; }));
+      }
+      if (r.groupsWithoutAdvisor.length) h += '<p class="muted">กลุ่มเรียนที่ไม่มีครูที่ปรึกษาในระบบ: ' + esc(r.groupsWithoutAdvisor.join(', ')) + '</p>';
+      return h;
+    }
+  };
+
   var Importer = {
     open: function (done) {
       var self = this;
@@ -1410,14 +1523,14 @@
           function role() { return $('input[name=imRole]:checked', body).value; }
           function cols() {
             $('#imCols', body).innerHTML = role() === 'student'
-              ? 'คอลัมน์: <b>รหัสนักศึกษา</b> | <b>ชื่อ-นามสกุล</b> | <b>แผนกวิชา</b> | <b>ระดับชั้น</b> (ปวช.1–ปวส.2) | ครูที่ปรึกษา (รหัสหรือชื่อครู) | รหัสผ่าน (เว้นว่าง = ใช้รหัสนักศึกษา)'
+              ? 'คอลัมน์: <b>รหัสนักศึกษา</b> | <b>ชื่อ-นามสกุล</b> | <b>แผนกวิชา</b> | <b>ระดับชั้น</b> (ปวช.1–ปวส.2) | ครูที่ปรึกษา (รหัสหรือชื่อครู) | รหัสผ่าน (เว้นว่าง = ใช้รหัสนักศึกษา) | กลุ่มเรียน (เช่น ชย.69.1 — ถ้าเว้นช่องครูที่ปรึกษา ระบบจะใช้ครูของกลุ่มให้อัตโนมัติ)'
               : 'คอลัมน์: <b>รหัสครู</b> | <b>ชื่อ-นามสกุล</b> | แผนกวิชา | (เว้นว่าง) | (เว้นว่าง) | รหัสผ่าน (เว้นว่าง = ใช้รหัสครู)';
           }
           $$('input[name=imRole]', body).forEach(function (r) { r.onchange = function () { cols(); self.preview(body); }; });
           cols();
           $('#imTpl', body).onclick = function () {
-            if (role() === 'student') downloadCsv([['รหัสนักศึกษา', 'ชื่อ-นามสกุล', 'แผนกวิชา', 'ระดับชั้น', 'ครูที่ปรึกษา', 'รหัสผ่าน'],
-              ['67001', 'นายตัวอย่าง ใจดี', TLD.DEPTS[0] || '', 'ปวช.1', 'T001', '']], 'แบบฟอร์มนำเข้านักศึกษา.csv');
+            if (role() === 'student') downloadCsv([['รหัสนักศึกษา', 'ชื่อ-นามสกุล', 'แผนกวิชา', 'ระดับชั้น', 'ครูที่ปรึกษา', 'รหัสผ่าน', 'กลุ่มเรียน'],
+              ['67001', 'นายตัวอย่าง ใจดี', TLD.DEPTS[0] || '', 'ปวช.1', '', '', (groups()[0] || {}).name || '']], 'แบบฟอร์มนำเข้านักศึกษา.csv');
             else downloadCsv([['รหัสครู', 'ชื่อ-นามสกุล', 'แผนกวิชา', '', '', 'รหัสผ่าน'], ['T101', 'ครูตัวอย่าง มีสุข', TLD.DEPTS[0] || '', '', '', '']], 'แบบฟอร์มนำเข้าครู.csv');
           };
           $('#imFile', body).onchange = function () {
@@ -1470,7 +1583,7 @@
         r = (r || []).map(function (c) { return String(c === null || c === undefined ? '' : c).trim(); });
         if (!r.some(Boolean)) return;
         if (!out.length && !/^[0-9A-Za-z\-_.]{2,20}$/.test(r[0])) return; // แถวหัวตาราง
-        out.push({ line: i + 1, id: r[0], name: r[1] || '', dept: r[2] || '', level: self.normLevel(r[3]), advisor: r[4] || '', password: r[5] || '' });
+        out.push({ line: i + 1, id: r[0], name: r[1] || '', dept: r[2] || '', level: self.normLevel(r[3]), advisor: r[4] || '', password: r[5] || '', group: r[6] || '' });
       });
       return out;
     },
@@ -1479,8 +1592,8 @@
       $('#imGo', body).disabled = !rows.length;
       if (!rows.length) { box.innerHTML = ''; return; }
       box.innerHTML = '<div class="item okbox" style="margin-bottom:12px"><div class="main">' + ic('check') + ' พบข้อมูล <b>' + rows.length + '</b> รายการ (แสดง 8 รายการแรก)</div></div>' +
-        '<div class="table-wrap" style="margin-bottom:16px"><table class="tbl"><thead><tr><th>รหัส</th><th>ชื่อ-สกุล</th><th>แผนก</th><th>ชั้น</th><th>ครูที่ปรึกษา</th></tr></thead><tbody>' +
-        rows.slice(0, 8).map(function (r) { return '<tr><td>' + esc(r.id) + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.dept) + '</td><td>' + esc(r.level) + '</td><td>' + esc(r.advisor) + '</td></tr>'; }).join('') +
+        '<div class="table-wrap" style="margin-bottom:16px"><table class="tbl"><thead><tr><th>รหัส</th><th>ชื่อ-สกุล</th><th>แผนก</th><th>ชั้น</th><th>กลุ่มเรียน</th><th>ครูที่ปรึกษา</th></tr></thead><tbody>' +
+        rows.slice(0, 8).map(function (r) { return '<tr><td>' + esc(r.id) + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.dept) + '</td><td>' + esc(r.level) + '</td><td>' + esc(r.group) + '</td><td>' + esc(r.advisor) + '</td></tr>'; }).join('') +
         '</tbody></table></div>';
     },
     run: function (body, role, done) {
