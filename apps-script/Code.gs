@@ -287,12 +287,24 @@ var TLD = (function () {
     { id: 'thai',    name: 'ลายไทยประยุกต์' }
   ];
 
-  var ROLES = { student: 'นักเรียน/นักศึกษา', teacher: 'ครูที่ปรึกษา/ครูผู้สอน', admin: 'ผู้ดูแลระบบ/ผู้บริหาร' };
+  var ROLES = { student: 'นักเรียน/นักศึกษา', teacher: 'ครูที่ปรึกษา/ครูผู้สอน', exec: 'คณะผู้บริหาร', staff: 'บุคลากร/เจ้าหน้าที่', admin: 'ผู้ดูแลระบบ' };
+  // บทบาทที่สะสมแต้มความดีได้ (ทุกคนยกเว้นบัญชีผู้ดูแลระบบ)
+  var MEMBER_ROLES = ['student', 'teacher', 'exec', 'staff'];
+  var STAFF_ROLES = ['teacher', 'exec', 'staff'];
+  // สิทธิ์อนุมัติรายงานความดี มี 5 สิทธิ์: 4 ตำแหน่งนี้ (ตำแหน่งละ 1 คน) + ผู้ดูแลระบบ
+  var POSITIONS = {
+    activity: 'หัวหน้างานกิจกรรม',
+    vec: 'หัวหน้างาน อวท.',
+    deputy: 'รองผู้อำนวยการฝ่ายกิจการนักเรียนนักศึกษา',
+    director: 'ผู้อำนวยการ'
+  };
+  function isApprover(u) { return !!u && (u.role === 'admin' || (STAFF_ROLES.indexOf(u.role) >= 0 && !!POSITIONS[u.position])); }
+  function approverTitle(u) { return u.role === 'admin' && !POSITIONS[u.position] ? ROLES.admin : (POSITIONS[u.position] || ''); }
   var STATUS = { pending: 'รอตรวจสอบ', approved: 'อนุมัติแล้ว', returned: 'ส่งกลับแก้ไข' };
 
   // โครงสร้างตาราง (ชื่อคอลัมน์ใน Google Sheets)
   var SCHEMA = {
-    users: ['id', 'name', 'role', 'dept', 'level', 'advisorId', 'passHash', 'active', 'createdAt', 'qrVer', 'portfolio', 'group'],
+    users: ['id', 'name', 'role', 'dept', 'level', 'advisorId', 'passHash', 'active', 'createdAt', 'qrVer', 'portfolio', 'group', 'position'],
     deeds: ['id', 'studentId', 'studentName', 'dept', 'level', 'date', 'category', 'points', 'detail', 'impact',
             'learned', 'imageUrl', 'status', 'recordedById', 'recordedByName', 'reviewNote', 'reviewedBy',
             'createdAt', 'updatedAt', 'year'],
@@ -439,12 +451,16 @@ var TLD = (function () {
       if (Number(parts[1]) < Date.now()) fail('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
       var u = findUser(decodeURIComponent(parts[0]));
       if (!u || !isActive(u)) fail('ไม่พบบัญชีผู้ใช้หรือบัญชีถูกระงับ');
-      if (roles && roles.indexOf(u.role) < 0) fail('คุณไม่มีสิทธิ์ใช้งานส่วนนี้');
+      // 'approver' = ผู้มีสิทธิ์อนุมัติ (ผู้ดูแลระบบ + 4 ตำแหน่ง)
+      if (roles && roles.indexOf(u.role) < 0 && !(roles.indexOf('approver') >= 0 && isApprover(u))) fail('คุณไม่มีสิทธิ์ใช้งานส่วนนี้');
       return u;
     }
     function publicUser(u) {
-      return { id: u.id, name: u.name, role: u.role, dept: u.dept, level: u.level, advisorId: u.advisorId, group: u.group || '', active: isActive(u) };
+      return { id: u.id, name: u.name, role: u.role, dept: u.dept, level: u.level, advisorId: u.advisorId, group: u.group || '', active: isActive(u),
+               position: POSITIONS[u.position] ? u.position : '', approver: isApprover(u) };
     }
+    function reviewerName(u) { var t = approverTitle(u); return t && t !== u.name ? u.name + ' (' + t + ')' : u.name; }
+    function roleMap() { var m = {}; users().forEach(function (u) { m[u.id] = u.role; }); return m; }
     /* ---------- ปีการศึกษา ---------- */
     function curYear() { return YEAR.current; }
     function deedYear(d) { return Number(d.year) || academicYear(d.date || d.createdAt); }
@@ -479,7 +495,7 @@ var TLD = (function () {
     function studentView(u, pts, cnt, tnames) {
       var p = pts[u.id] || 0, md = medalOf(p), nx = nextMedal(p);
       return {
-        id: u.id, name: u.name, dept: u.dept, level: u.level, advisorId: u.advisorId,
+        id: u.id, name: u.name, dept: u.dept, level: u.level, advisorId: u.advisorId, role: u.role, position: POSITIONS[u.position] ? u.position : '',
         group: u.group || '', groupName: (groupByCode(u.group) || {}).name || '',
         advisorName: (tnames && tnames[u.advisorId]) || '', points: p, count: (cnt && cnt[u.id]) || 0,
         medal: md ? md.key : '', next: nx ? nx.key : '', need: nx ? nx.min - p : 0
@@ -489,6 +505,28 @@ var TLD = (function () {
       var pts = pointsMap(y), cnt = countMap(y), tn = teacherNames();
       return users().filter(function (u) { return u.role === 'student' && isActive(u); })
         .map(function (u) { return studentView(u, pts, cnt, tn); });
+    }
+    // ครู / ผู้บริหาร / บุคลากร ที่สะสมแต้มความดี
+    function staffMembers(y) {
+      var pts = pointsMap(y), cnt = countMap(y);
+      return users().filter(function (u) { return STAFF_ROLES.indexOf(u.role) >= 0 && isActive(u); })
+        .map(function (u) { return studentView(u, pts, cnt, null); });
+    }
+    function staffSummary(approved, y) {
+      var rm = roleMap(), list = approved.filter(function (d) { return STAFF_ROLES.indexOf(rm[d.studentId]) >= 0; });
+      var part = {}, pts = 0;
+      list.forEach(function (d) { part[d.studentId] = 1; pts += Number(d.points || 0); });
+      var mem = staffMembers(y);
+      return {
+        approved: list.length, points: pts, participants: Object.keys(part).length, members: mem.length,
+        top: mem.filter(function (s) { return s.points > 0; }).sort(function (a, b) { return b.points - a.points || b.count - a.count; }).slice(0, 5)
+          .map(function (s) { return { id: s.id, name: s.name, dept: s.dept, role: s.role, position: s.position, points: s.points, count: s.count, medal: s.medal }; })
+      };
+    }
+    // แยกรายการความดีของนักเรียน/นักศึกษา ออกจากของบุคลากร (สถิตินักศึกษาเดิมไม่ปนกัน)
+    function studentDeedsOnly(list) {
+      var rm = roleMap();
+      return list.filter(function (d) { var r = rm[d.studentId]; return !r || r === 'student'; });
     }
     function feedItem(d) {
       return {
@@ -748,7 +786,7 @@ var TLD = (function () {
       me: function (p) {
         var u = auth(p);
         var out = publicUser(u);
-        if (u.role === 'student') {
+        if (MEMBER_ROLES.indexOf(u.role) >= 0) {
           var v = studentView(u, pointsMap(), countMap(), teacherNames());
           out.points = v.points; out.medal = v.medal; out.advisorName = v.advisorName;
         }
@@ -765,7 +803,8 @@ var TLD = (function () {
 
       publicStats: function (p) {
         var y = yr(p);
-        var approved = deeds().filter(function (d) { return d.status === 'approved' && inYear(d, y); });
+        var allApproved = deeds().filter(function (d) { return d.status === 'approved' && inYear(d, y); });
+        var approved = studentDeedsOnly(allApproved);
         var studs = students(y);
         var participants = {};
         approved.forEach(function (d) { participants[d.studentId] = 1; });
@@ -786,6 +825,7 @@ var TLD = (function () {
           }),
           deptRank: deptRank,
           dept: agg.dept, cat: agg.cat,
+          staff: staffSummary(allApproved, y),
           year: y, years: yearsList()
         };
       },
@@ -822,7 +862,7 @@ var TLD = (function () {
       },
 
       myDeeds: function (p) {
-        var u = auth(p, ['student']), y = yr(p);
+        var u = auth(p, MEMBER_ROLES), y = yr(p);
         var list = deeds().filter(function (d) { return d.studentId === u.id && inYear(d, y); }).sort(byNewest).map(feedItem);
         var v = studentView(u, pointsMap(y), countMap(y), teacherNames());
         var mine = {}; mine[curYear()] = 1;
@@ -832,7 +872,7 @@ var TLD = (function () {
       },
 
       submitDeed: function (p) {
-        var u = auth(p, ['student']);
+        var u = auth(p, MEMBER_ROLES);
         var c = catById(p.category);
         if (!c || c.active === false) fail('กรุณาเลือกหมวดหมู่ความดี');
         if (!validDate(p.date)) fail('กรุณาระบุวันที่ทำความดี');
@@ -862,7 +902,7 @@ var TLD = (function () {
       },
 
       students: function (p) {
-        var u = auth(p, ['teacher', 'admin']);
+        var u = auth(p, STAFF_ROLES.concat(['admin']));
         var list = students(yr(p));
         if (p.mine) {
           var myKey = nameKey(u.name);   // รวมนักศึกษาในกลุ่มเรียนที่เป็นครูที่ปรึกษาร่วม
@@ -875,7 +915,7 @@ var TLD = (function () {
       },
 
       award: function (p) {
-        var t = auth(p, ['teacher', 'admin']);
+        var t = auth(p, STAFF_ROLES.concat(['admin']));
         var s = findUser(p.studentId);
         if (!s || s.role !== 'student') fail('ไม่พบนักศึกษา');
         var c = catById(p.category);
@@ -886,41 +926,51 @@ var TLD = (function () {
         var before = pointsMap()[s.id] || 0;
         var img = '';
         if (p.image && String(p.image).indexOf('data:image') === 0) img = env.saveImage(p.image, s.id + '_' + Date.now());
-        var now = nowIso();
+        var now = nowIso(), ok = isApprover(t);
+        // ผู้มีสิทธิ์อนุมัติบันทึก → อนุมัติทันที / ครูและบุคลากรอื่น → ส่งให้ผู้มีสิทธิ์อนุมัติตรวจสอบก่อน
         db.insert('deeds', {
           id: newId('D'), studentId: s.id, studentName: s.name, dept: s.dept, level: s.level, date: date,
           category: c.id, points: c.points, detail: detail, impact: str(p.impact, 1000), learned: '', imageUrl: img,
-          status: 'approved', recordedById: t.id, recordedByName: t.name, reviewNote: '', reviewedBy: t.name,
+          status: ok ? 'approved' : 'pending', recordedById: t.id, recordedByName: t.name, reviewNote: '',
+          reviewedBy: ok ? reviewerName(t) : '',
           createdAt: now, updatedAt: now, year: String(curYear())
         });
         db.bump();
+        if (!ok) return { pending: true, before: before, after: before, medal: (medalOf(before) || {}).key || '', unlocked: '' };
         var after = before + c.points, mb = medalOf(before), ma = medalOf(after);
         return { before: before, after: after, medal: ma ? ma.key : '', unlocked: (ma && (!mb || mb.key !== ma.key)) ? ma.key : '' };
       },
 
       allDeeds: function (p) {
-        auth(p, ['admin']);
-        var y = yr(p);
-        return deeds().filter(function (d) { return inYear(d, y); }).sort(byNewest).map(feedItem);
+        auth(p, ['admin', 'approver']);
+        var y = yr(p), rm = roleMap();
+        return deeds().filter(function (d) { return inYear(d, y); }).sort(byNewest).map(function (d) {
+          var f = feedItem(d); f.ownerRole = rm[d.studentId] || 'student'; return f;
+        });
       },
 
+      // อนุมัติ/ส่งกลับ: เฉพาะผู้มีสิทธิ์อนุมัติ 5 สิทธิ์ (หัวหน้างานกิจกรรม, หัวหน้างาน อวท., รองฯ ฝ่ายกิจการนักเรียนนักศึกษา, ผู้อำนวยการ, ผู้ดูแลระบบ)
       review: function (p) {
-        var a = auth(p, ['admin']);
+        var a = auth(p, ['admin', 'approver']);
         var d = findDeed(p.id);
         if (!d) fail('ไม่พบรายการ');
+        if (String(d.studentId).toLowerCase() === String(a.id).toLowerCase()) fail('ไม่สามารถอนุมัติรายงานความดีของตนเองได้ — ให้ผู้มีสิทธิ์อนุมัติท่านอื่นตรวจสอบ');
         if (['approved', 'returned', 'pending'].indexOf(p.status) < 0) fail('สถานะไม่ถูกต้อง');
         if (p.status === 'returned' && str(p.note).length < 2) fail('กรุณาระบุเหตุผลที่ส่งกลับแก้ไข');
         var dy = deedYear(d), before = pointsMap(dy)[d.studentId] || 0;
-        db.update('deeds', d.id, { status: p.status, reviewNote: str(p.note, 500), reviewedBy: a.name, updatedAt: nowIso(), year: String(dy) });
+        db.update('deeds', d.id, { status: p.status, reviewNote: str(p.note, 500), reviewedBy: reviewerName(a), updatedAt: nowIso(), year: String(dy) });
         db.bump();
         var after = pointsMap(dy)[d.studentId] || 0, mb = medalOf(before), ma = medalOf(after);
         return { unlocked: (ma && (!mb || mb.key !== ma.key) && after > before) ? ma.key : '', studentName: d.studentName };
       },
 
       adminStats: function (p) {
-        auth(p, ['admin']);
+        auth(p, ['admin', 'approver']);
         var y = yr(p);
-        var all = deeds().filter(function (d) { return inYear(d, y); }), approved = all.filter(function (d) { return d.status === 'approved'; });
+        var every = deeds().filter(function (d) { return inYear(d, y); });
+        var all = studentDeedsOnly(every), approved = all.filter(function (d) { return d.status === 'approved'; });
+        var staff = staffSummary(every.filter(function (d) { return d.status === 'approved'; }), y);
+        staff.pending = every.filter(function (d) { return d.status === 'pending'; }).length - all.filter(function (d) { return d.status === 'pending'; }).length;
         var studs = students(y), part = {};
         approved.forEach(function (d) { part[d.studentId] = 1; });
         var agg = aggregate(approved), ds = deptStats(approved, studs);
@@ -932,7 +982,7 @@ var TLD = (function () {
             returned: all.filter(function (d) { return d.status === 'returned'; }).length,
             participants: Object.keys(part).length, students: studs.length, certs: certCounts(studs)
           },
-          dept: ds.obj, cat: agg.cat, year: y, years: yearsList()
+          dept: ds.obj, cat: agg.cat, staff: staff, year: y, years: yearsList()
         };
       },
 
@@ -954,6 +1004,18 @@ var TLD = (function () {
         if (p.role === 'student' && str(p.group) && !sg) fail('ไม่พบกลุ่มเรียนที่เลือก');
         data.group = sg ? sg.code : '';
         if (sg && !data.advisorId) data.advisorId = groupAdvisor(sg, '');
+        // ตำแหน่งที่มีสิทธิ์อนุมัติ: ตำแหน่งละ 1 คน — ถ้ามีผู้ถือตำแหน่งเดิมอยู่ จะโอนสิทธิ์มาที่บัญชีนี้
+        var pos = str(p.position);
+        if (ex && p.isNew) fail('รหัสผู้ใช้นี้มีอยู่แล้ว');
+        if (!ex && !p.password) fail('กรุณากำหนดรหัสผ่าน');
+        if (p.password && String(p.password).length < 4) fail('รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร');
+        if (pos && !POSITIONS[pos]) fail('ตำแหน่งไม่ถูกต้อง');
+        if (pos && STAFF_ROLES.indexOf(p.role) < 0 && p.role !== 'admin') fail('กำหนดตำแหน่งผู้อนุมัติได้เฉพาะครู ผู้บริหาร หรือบุคลากร');
+        data.position = pos;
+        var moved = '';
+        if (pos) users().forEach(function (o) {
+          if (o.position === pos && String(o.id).toLowerCase() !== id.toLowerCase()) { db.update('users', o.id, { position: '' }); moved = o.name; }
+        });
         if (p.password) {
           if (String(p.password).length < 4) fail('รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร');
           data.passHash = hashPassword(ex ? ex.id : id, p.password);
@@ -967,7 +1029,7 @@ var TLD = (function () {
           db.insert('users', data);
         }
         db.bump();
-        return { done: true };
+        return { done: true, moved: moved };
       },
 
       // ปรับครูที่ปรึกษาของนักศึกษาทุกคนให้ตรงกับกลุ่มเรียน (ตาราง GROUPS)
@@ -1147,9 +1209,11 @@ var TLD = (function () {
 
       studentReport: function (p) {
         var u = auth(p);
-        var sid = u.role === 'student' ? u.id : str(p.studentId);
+        // เจ้าของข้อมูลดูของตนเองได้ · ครู/บุคลากร/ผู้ดูแลดูของนักศึกษาได้ · ผู้มีสิทธิ์อนุมัติดูของบุคลากรได้
+        var sid = u.role === 'student' || !str(p.studentId) ? u.id : str(p.studentId);
         var s = findUser(sid);
-        if (!s || s.role !== 'student') fail('ไม่พบนักศึกษา');
+        if (!s || MEMBER_ROLES.indexOf(s.role) < 0) fail('ไม่พบข้อมูลผู้สะสมแต้ม');
+        if (s.id !== u.id && s.role !== 'student' && !isApprover(u)) fail('คุณไม่มีสิทธิ์ดูข้อมูลนี้');
         var y = yr(p);
         var v = studentView(s, pointsMap(y), countMap(y), teacherNames());
         var secret = env.secret(), ymd = ymdNow();
@@ -1165,7 +1229,7 @@ var TLD = (function () {
 
       // นักศึกษาออกแบบธีม E-Portfolio ของตนเอง
       savePortfolio: function (p) {
-        var u = auth(p, ['student']);
+        var u = auth(p, MEMBER_ROLES);
         var t = p.theme || {}, old = portfolioOf(u);
         var out = {
           layout: PF_LAYOUTS.indexOf(t.layout) >= 0 ? t.layout : 'classic',
@@ -1211,7 +1275,7 @@ var TLD = (function () {
   var API_EXPORT = {
     COLLEGE: BRAND.college, APP_NAME: BRAND.appName, APP_SLOGAN: BRAND.slogan, BRAND: BRAND, THEME: THEME, YEAR: YEAR,
     CATEGORIES: CATEGORIES, CAT_ICONS: CAT_ICONS, activeCats: activeCats, academicYear: academicYear, DEPTS: DEPTS,
-    LEVELS: LEVELS, GROUPS: GROUPS, groupByCode: groupByCode, nameKey: nameKey, MEDALS: MEDALS, ROLES: ROLES, STATUS: STATUS, SCHEMA: SCHEMA, TEMPLATES: TEMPLATES,
+    LEVELS: LEVELS, GROUPS: GROUPS, groupByCode: groupByCode, nameKey: nameKey, MEDALS: MEDALS, ROLES: ROLES, POSITIONS: POSITIONS, MEMBER_ROLES: MEMBER_ROLES, STAFF_ROLES: STAFF_ROLES, isApprover: isApprover, STATUS: STATUS, SCHEMA: SCHEMA, TEMPLATES: TEMPLATES,
     DEFAULT_CERT: DEFAULT_CERT, DEFAULT_THEME: DEFAULT_THEME, DEFAULT_BRAND: DEFAULT_BRAND,
     sha256: sha256, hashPassword: hashPassword, catById: catById, medalByKey: medalByKey,
     medalOf: medalOf, nextMedal: nextMedal, unlockedMedals: unlockedMedals, applySettings: applySettings,

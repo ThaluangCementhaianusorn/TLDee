@@ -354,7 +354,10 @@
     try { var l = JSON.parse(localStorage.getItem('tldee_look') || 'null'); if (l) { TLD.applySettings({ brand: l.brand, theme: l.theme }); applyLook(); } } catch (e) {}
   })();
   function loadConfig() { return API.call('config').then(applyCfg).catch(function () {}); }
-  function homeOf(role) { return role === 'admin' ? '#/admin' : role === 'teacher' ? '#/teacher' : '#/student'; }
+  function homeOf(role) { return role === 'admin' ? '#/admin' : role === 'student' ? '#/student' : '#/teacher'; }
+  function isStaff(u) { return !!u && TLD.STAFF_ROLES.indexOf(u.role) >= 0; }
+  function canApprove(u) { return !!u && (u.role === 'admin' || (isStaff(u) && !!TLD.POSITIONS[u.position])); }
+  function roleText(u) { return (TLD.ROLES[u.role] || u.role) + (TLD.POSITIONS[u.position] ? ' · ' + TLD.POSITIONS[u.position] : ''); }
   function handleErr(e) {
     var m = (e && e.message) || 'เกิดข้อผิดพลาด';
     toast(m, 'bad');
@@ -365,8 +368,10 @@
   function renderNav(name) {
     var u = S.user, links = [['', 'home', 'หน้าแรก'], ['verify', 'shield', 'ตรวจสอบเกียรติบัตร']];
     if (u && u.role === 'student') links.push(['student', 'pen', 'พื้นที่ของฉัน']);
-    if (u && (u.role === 'teacher' || u.role === 'admin')) links.push(['teacher', 'award', 'มอบแต้มความดี']);
+    if (isStaff(u)) links.push(['student', 'pen', 'ความดีของฉัน']);
+    if (u && (isStaff(u) || u.role === 'admin')) links.push(['teacher', 'award', 'มอบแต้มความดี']);
     if (u && u.role === 'admin') links.push(['admin', 'chart', 'ผู้ดูแลระบบ']);
+    else if (canApprove(u)) links.push(['admin', 'check', 'อนุมัติความดี']);
     var html = links.map(function (l) {
       return '<a href="#/' + l[0] + '" class="' + (name === l[0] ? 'active' : '') + '">' + ic(l[1]) + l[2] + '</a>';
     }).join('');
@@ -449,6 +454,11 @@
         return '<li><span class="rank">' + (i + 1) + '</span><span class="who"><b>' + esc(s.name) + '</b><small>' + esc(s.dept) + ' · ' + esc(s.level) + '</small></span>' +
           medalIcon(s.medal) + '<span class="pts">' + s.points + ' <small>แต้ม</small></span></li>';
       }).join('') + '</ol>' : empty('ยังไม่มีข้อมูลการจัดอันดับ', 'trophy');
+      var st = d.staff && d.staff.top || [];
+      if (st.length) $('#hTop').innerHTML += '<h3 style="margin-top:18px">' + ic('users') + ' ครูและบุคลากรต้นแบบความดี</h3><ol class="leader">' + st.map(function (s, i) {
+        return '<li><span class="rank">' + (i + 1) + '</span><span class="who"><b>' + esc(s.name) + '</b><small>' + esc(TLD.POSITIONS[s.position] || TLD.ROLES[s.role] || '') + (s.dept ? ' · ' + esc(s.dept) : '') + '</small></span>' +
+          medalIcon(s.medal) + '<span class="pts">' + s.points + ' <small>แต้ม</small></span></li>';
+      }).join('') + '</ol>';
       this.rank(d.deptRank || []);
       this.feed(d.feed || []);
     },
@@ -525,9 +535,11 @@
   var Login = {
     ROLES: [
       { id: 'student', icon: 'grad', label: 'นักเรียน/นักศึกษา', short: 'นักศึกษา', idLabel: 'รหัสนักศึกษา', ph: 'เช่น 66001', num: true },
-      { id: 'teacher', icon: 'book', label: 'ครูที่ปรึกษา', short: 'ครู', idLabel: 'รหัสครู / รหัสผู้ใช้', ph: 'เช่น T001' },
+      { id: 'teacher', icon: 'book', label: 'ครู / บุคลากร', short: 'ครู/บุคลากร', idLabel: 'รหัสครู / รหัสผู้ใช้', ph: 'เช่น T001' },
       { id: 'admin', icon: 'shield', label: 'ผู้บริหาร / ผู้ดูแลระบบ', short: 'ผู้บริหาร', idLabel: 'รหัสผู้ใช้', ph: 'เช่น admin' }
     ],
+    // บทบาทของบัญชี -> แท็บเข้าสู่ระบบ
+    tabOf: function (role) { return role === 'student' ? 'student' : role === 'exec' || role === 'admin' ? 'admin' : 'teacher'; },
     DEMO: { student: ['66001', '1234'], teacher: ['T001', '1234'], admin: ['admin', 'admin1234'] },
     role: function () {
       var r = ''; try { r = localStorage.getItem('tldee_login_role') || ''; } catch (e) {}
@@ -562,9 +574,9 @@
         busy(btn, true);
         API.call('login', f).then(function (r) {
           // ตรวจระดับการเข้าใช้งานให้ตรงกับแท็บที่เลือก
-          if (r.user.role !== want) {
+          if (self.tabOf(r.user.role) !== want) {
             busy(btn, false);
-            var real = self.ROLES.filter(function (x) { return x.id === r.user.role; })[0];
+            var tab = self.tabOf(r.user.role), real = self.ROLES.filter(function (x) { return x.id === tab; })[0];
             toast('บัญชีนี้เป็นของ “' + (real ? real.label : r.user.role) + '” — สลับแท็บให้แล้ว กดเข้าสู่ระบบอีกครั้ง', 'bad');
             if (real) self.setRole(el, real.id, false, true);
             return;
@@ -663,19 +675,21 @@
    * VIEW: นักเรียน/นักศึกษา
    * =================================================================== */
   var Student = {
-    roles: ['student'],
+    roles: TLD.MEMBER_ROLES,
     edit: null,
     render: function (el) {
-      var u = S.user, self = this;
+      var u = S.user, self = this, stu = u.role === 'student';
       this.edit = null; this.form = { image: '' }; this.pfR = null;
       el.innerHTML = '<div class="yearbar" id="sYear">' + yearSel(false) + '</div><div id="sPast">' + pastNote(false) + '</div>' +
         '<div id="sProg" class="card progress-card"><div class="skel" style="opacity:.2"></div></div>' +
         '<div class="section"><div class="tabs" role="tablist">' +
         '<button class="on" data-t="form">' + ic('pen') + 'รายงานความดี</button><button data-t="hist">' + ic('list') + 'ประวัติของฉัน <span class="badge" id="sCnt">0</span></button>' +
-        '<button data-t="cert">' + ic('award') + 'เกียรติบัตร</button><button data-t="pf">' + ic('palette') + 'ออกแบบ Portfolio</button><button data-t="qr">' + ic('qr') + 'บัตร QR ของฉัน</button></div>' +
+        '<button data-t="cert">' + ic('award') + 'เกียรติบัตร</button><button data-t="pf">' + ic('palette') + 'ออกแบบ Portfolio</button>' + (stu ? '<button data-t="qr">' + ic('qr') + 'บัตร QR ของฉัน</button>' : '') + '</div>' +
+        (stu ? '' : '<div class="item warnbox" style="margin-bottom:14px"><div class="main">' + ic('award') + ' ครู ผู้บริหาร และบุคลากร สะสมแต้มความดีได้เช่นเดียวกับนักศึกษา — รายงานจะได้รับการอนุมัติโดย หัวหน้างานกิจกรรม · หัวหน้างาน อวท. · รองฯ ฝ่ายกิจการนักเรียนนักศึกษา · ผู้อำนวยการ หรือผู้ดูแลระบบ</div></div>') +
         '<div data-p="form" class="card"><div id="sEditBar"></div><h2>แบบฟอร์มรายงานการทำความดี</h2>' +
         '<form id="sForm"><div class="grid g4 ro">' +
-        roField('รหัสนักศึกษา', u.id) + roField('ชื่อ-นามสกุล', u.name) + roField('แผนกวิชา', u.dept) + roField('ระดับชั้น', u.level) + '</div>' +
+        (stu ? roField('รหัสนักศึกษา', u.id) + roField('ชื่อ-นามสกุล', u.name) + roField('แผนกวิชา', u.dept) + roField('ระดับชั้น', u.level)
+          : roField('รหัสผู้ใช้', u.id) + roField('ชื่อ-นามสกุล', u.name) + roField('แผนกวิชา/งาน', u.dept || '-') + roField('บทบาท', roleText(u))) + '</div>' +
         '<div class="field" style="max-width:320px"><label for="s_date">วันที่ทำความดี</label><input class="input" type="date" id="s_date" name="date" max="' + today() + '" value="' + today() + '" required></div>' +
         '<div class="field"><span class="label">หมวดหมู่ความดี</span>' + catPicker('category') + '</div>' +
         '<div class="field"><label for="s_detail">รายละเอียดการทำความดี</label><textarea class="input" id="s_detail" name="detail" placeholder="ทำอะไร ที่ไหน กับใคร" required></textarea></div>' +
@@ -801,7 +815,7 @@
       busy(btn, true);
       API.call('submitDeed', f).then(function () {
         busy(btn, false);
-        toast(self.edit ? 'ส่งรายงานที่แก้ไขแล้ว รอการตรวจสอบ' : 'ส่งรายงานเรียบร้อย รอผู้ดูแลตรวจสอบ', 'ok');
+        toast(self.edit ? 'ส่งรายงานที่แก้ไขแล้ว รอการตรวจสอบ' : 'ส่งรายงานเรียบร้อย รอผู้มีสิทธิ์อนุมัติตรวจสอบ', 'ok');
         form.reset(); $('#s_date').value = today();
         self.form.image = ''; $('#sUp .prev').innerHTML = '';
         self.setEdit(null);
@@ -856,7 +870,7 @@
     var max = TLD.MEDALS[TLD.MEDALS.length - 1].min, pct = Math.min(100, s.points / max * 100);
     var m = medalInfo(s.medal), nx = medalInfo(s.next);
     return '<div class="pc-top">' + medalIcon(s.medal, 'lg') + '<div style="flex:1;min-width:220px"><h2 style="margin:0">' + esc(title) + '</h2>' +
-      '<div style="opacity:.9">' + esc(s.dept) + ' · ' + esc(s.level) + (s.groupName ? ' · กลุ่ม ' + esc(s.groupName) : '') + (s.advisorName ? ' · ครูที่ปรึกษา ' + esc(s.advisorName) : '') + '</div>' +
+      '<div style="opacity:.9">' + [s.dept, s.level || (s.role && s.role !== 'student' ? roleText(s) : '')].filter(Boolean).map(esc).join(' · ') + (s.groupName ? ' · กลุ่ม ' + esc(s.groupName) : '') + (s.advisorName ? ' · ครูที่ปรึกษา ' + esc(s.advisorName) : '') + '</div>' +
       '<div style="margin-top:6px" class="row">' + medalTag(s.medal) + '<span class="yr-tag">' + ic('calendar') + yearText(year || TLD.YEAR.current) + '</span></div></div>' +
       '<div class="center"><div class="pc-pts">' + s.points + '</div><div>แต้มสะสม</div></div></div>' +
       '<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + max + '" aria-valuenow="' + s.points + '"><div class="fill" style="width:' + pct + '%"></div>' +
@@ -884,11 +898,11 @@
    * VIEW: ครู
    * =================================================================== */
   var Teacher = {
-    roles: ['teacher', 'admin'],
+    roles: TLD.STAFF_ROLES.concat(['admin']),
     render: function (el) {
-      var self = this;
+      var self = this, ap = canApprove(S.user);
       this.sel = null; this.mine = S.user.role === 'teacher'; this.q = ''; this.form = { image: '' };
-      el.innerHTML = '<div class="section-head"><h2>บันทึกและมอบแต้มความดี</h2><div class="row"><span class="muted">แต้มที่ครูบันทึกจะได้รับการอนุมัติทันที</span><div id="tYear">' + yearSel(false) + '</div></div></div><div id="tPast">' + pastNote(false) + '</div>' +
+      el.innerHTML = '<div class="section-head"><h2>บันทึกและมอบแต้มความดี</h2><div class="row"><span class="muted">' + (ap ? 'คุณมีสิทธิ์อนุมัติ — แต้มที่บันทึกจะได้รับการอนุมัติทันที' : 'แต้มที่บันทึกจะส่งให้ผู้มีสิทธิ์อนุมัติตรวจสอบก่อน') + '</span><div id="tYear">' + yearSel(false) + '</div></div></div><div id="tPast">' + pastNote(false) + '</div>' +
         '<div class="split"><div class="card"><h3>1) เลือกนักเรียน/นักศึกษา</h3>' +
         '<div class="row" style="margin-bottom:10px;flex-wrap:nowrap"><input class="input" id="tQ" placeholder="ค้นหาชื่อหรือรหัสนักศึกษา" aria-label="ค้นหานักศึกษา" style="flex:1">' +
         '<button class="btn btn-gold" id="tScan" title="สแกน QR บัตรนักศึกษา">' + ic('scan') + '<span class="hide-sm">สแกน</span></button></div>' +
@@ -899,7 +913,7 @@
         '<div class="field"><span class="label">หมวดหมู่ความดี</span>' + catPicker('tcat') + '</div>' +
         '<div class="field"><label for="t_detail">พฤติกรรมที่พบเห็น</label><textarea class="input" id="t_detail" name="detail" required placeholder="อธิบายพฤติกรรมความดีที่พบเห็น"></textarea></div>' +
         '<div id="tUp">' + uploadField('รูปภาพประกอบ (ถ้ามี)') + '</div>' +
-        '<div id="tPreview"></div><button class="btn btn-primary btn-block" id="tSubmit">' + ic('check') + 'บันทึกและมอบแต้มทันที</button></form></div></div>' +
+        '<div id="tPreview"></div><button class="btn btn-primary btn-block" id="tSubmit">' + ic('check') + (ap ? 'บันทึกและมอบแต้มทันที' : 'บันทึกและส่งให้อนุมัติ') + '</button></form></div></div>' +
         '<section class="section card"><div class="section-head"><h2>สรุปเหรียญรางวัลนักศึกษา <small class="muted" id="tSumYear">' + yearText(yv(false)) + '</small></h2><button class="btn btn-ghost btn-sm" id="tCards">' + ic('qr') + 'พิมพ์บัตร QR (ตามตัวกรอง)</button></div>' +
         '<div class="filters"><input class="input" id="sumQ" placeholder="ค้นหาชื่อ/รหัส" aria-label="ค้นหา">' +
         '<select class="input" id="sumDept" aria-label="แผนกวิชา">' + opts(TLD.DEPTS, '', 'ทุกแผนกวิชา') + '</select>' +
@@ -973,7 +987,7 @@
       var c = cat(r.value), after = s.points + c.points, mb = TLD.medalOf(s.points), ma = TLD.medalOf(after);
       var unlock = ma && (!mb || mb.key !== ma.key);
       $('#tPreview').innerHTML = '<div class="item' + (unlock ? ' goldbox' : '') + '" style="margin-bottom:16px">' +
-        '<div class="main">หลังบันทึก: <b>' + s.points + ' → ' + after + ' แต้ม</b>' +
+        '<div class="main">' + (canApprove(S.user) ? 'หลังบันทึก' : 'หลังได้รับอนุมัติ') + ': <b>' + s.points + ' → ' + after + ' แต้ม</b>' +
         (unlock ? '<br>' + ic('sparkles') + ' <b>นักศึกษาจะปลดล็อก ' + esc(ma.full) + '</b>' : '') + '</div></div>';
     },
     submit: function (form) {
@@ -984,7 +998,7 @@
       API.call('award', { studentId: s.id, category: r.value, detail: form.detail.value, date: form.date.value, image: this.form.image })
         .then(function (res) {
           busy(btn, false);
-          toast('มอบ +' + cat(r.value).points + ' แต้มให้ ' + s.name + ' เรียบร้อย', 'ok');
+          toast(res.pending ? 'บันทึกความดีของ ' + s.name + ' แล้ว — รอผู้มีสิทธิ์อนุมัติตรวจสอบ' : 'มอบ +' + cat(r.value).points + ' แต้มให้ ' + s.name + ' เรียบร้อย', 'ok');
           form.reset(); $('#t_date').value = today(); self.form.image = ''; $('#tUp .prev').innerHTML = '';
           if (res.unlocked) celebrate(s.name, res.unlocked);
           self.refresh();
@@ -1023,17 +1037,22 @@
    * =================================================================== */
   var Admin = {
     roles: ['admin'],
+    allow: function (u) { return canApprove(u); },
     tabName: 'review',
     charts: {},
     render: function (el) {
-      var self = this;
+      var self = this, adm = S.user.role === 'admin';
+      if (!adm && ['review', 'dash'].indexOf(this.tabName) < 0) this.tabName = 'review';
       el.innerHTML = '<div class="yearbar" id="aYear">' + yearSel(true) + '</div><div id="aPast">' + pastNote(true) + '</div><div class="tabs" role="tablist">' +
         '<button data-t="review">' + ic('search') + 'ตรวจสอบหลักฐาน <span class="badge" id="aPend">0</span></button>' +
-        '<button data-t="dash">' + ic('chart') + 'แดชบอร์ดผู้บริหาร</button><button data-t="users">' + ic('users') + 'ครูและนักเรียน</button>' +
-        '<button data-t="settings">' + ic('settings') + 'ตั้งค่าระบบ</button></div>' +
-        '<div data-p="review"><div class="card"><div class="section-head"><h2>ตรวจสอบหลักฐานการทำความดี</h2>' +
-        '<div class="row"><button class="btn btn-gold btn-sm" id="aImport">' + ic('upload') + 'นำเข้าความดี (Excel/CSV)</button><button class="btn btn-ghost btn-sm" id="aCsv">' + ic('download') + 'ส่งออก Excel (CSV)</button><button class="btn btn-ghost btn-sm" id="aPdf">' + ic('printer') + 'รายงาน PDF</button></div></div>' +
-        '<div class="filters"><input class="input" id="fQ" placeholder="รหัส/ชื่อนักศึกษา" aria-label="ค้นหา">' +
+        '<button data-t="dash">' + ic('chart') + 'แดชบอร์ดผู้บริหาร</button>' + (adm ? '<button data-t="users">' + ic('users') + 'ครู บุคลากร และนักเรียน</button>' +
+        '<button data-t="settings">' + ic('settings') + 'ตั้งค่าระบบ</button>' : '') + '</div>' +
+        '<div class="item" style="margin:0 0 14px"><div class="main">' + ic('shield') + ' <b>ผู้มีสิทธิ์อนุมัติรายงานความดี (5 สิทธิ์):</b> หัวหน้างานกิจกรรม · หัวหน้างาน อวท. · รองผู้อำนวยการฝ่ายกิจการนักเรียนนักศึกษา · ผู้อำนวยการ · ผู้ดูแลระบบ' +
+        '<div class="muted">คุณ: ' + esc(S.user.name) + ' — ' + esc(roleText(S.user)) + '</div></div></div>' +
+        '<div data-p="review"><div class="card"><div class="section-head"><h2>ตรวจสอบและอนุมัติรายงานความดี</h2>' +
+        '<div class="row">' + (adm ? '<button class="btn btn-gold btn-sm" id="aImport">' + ic('upload') + 'นำเข้าความดี (Excel/CSV)</button>' : '') + '<button class="btn btn-ghost btn-sm" id="aCsv">' + ic('download') + 'ส่งออก Excel (CSV)</button><button class="btn btn-ghost btn-sm" id="aPdf">' + ic('printer') + 'รายงาน PDF</button></div></div>' +
+        '<div class="filters"><input class="input" id="fQ" placeholder="รหัส/ชื่อผู้รายงาน" aria-label="ค้นหา">' +
+        '<select class="input" id="fWho" aria-label="ประเภทผู้รายงาน">' + opts([{ v: 'student', t: 'นักเรียน/นักศึกษา' }, { v: 'staff', t: 'ครู ผู้บริหาร บุคลากร' }], '', 'ผู้รายงานทุกประเภท') + '</select>' +
         '<select class="input" id="fDept" aria-label="แผนกวิชา">' + opts(TLD.DEPTS, '', 'ทุกแผนกวิชา') + '</select>' +
         '<select class="input" id="fCat" aria-label="หมวดหมู่">' + opts(TLD.CATEGORIES.map(function (c) { return { v: c.id, t: c.short }; }), '', 'ทุกหมวดหมู่') + '</select>' +
         '<select class="input" id="fSt" aria-label="สถานะ">' + opts(Object.keys(TLD.STATUS).map(function (k) { return { v: k, t: TLD.STATUS[k] }; }), 'pending', 'ทุกสถานะ') + '</select></div>' +
@@ -1042,7 +1061,7 @@
         '<div class="section split wide-l"><div class="card"><h3>ผลงานความดีแยกตามแผนกวิชา</h3><div class="chart-box"><canvas id="cDept"></canvas></div></div>' +
         '<div class="card"><h3>สัดส่วนตามหมวดหมู่คุณธรรม</h3><div class="chart-box"><canvas id="cCat"></canvas></div></div></div>' +
         '<div class="section card"><h3>สรุปรายแผนกวิชา</h3><div id="aDeptTbl"></div></div></div>' +
-        '<div data-p="users" class="hide"><div class="card"><div class="section-head"><h2>ครูที่ปรึกษาและนักเรียน/นักศึกษา</h2>' +
+        (adm ? '<div data-p="users" class="hide"><div class="card"><div class="section-head"><h2>ครู บุคลากร และนักเรียน/นักศึกษา</h2>' +
         '<div class="row"><button class="btn btn-primary btn-sm" id="uAddT">' + ic('plus') + 'เพิ่มครูที่ปรึกษา</button>' +
         '<button class="btn btn-primary btn-sm" id="uSync">' + ic('refresh') + 'จัดครูที่ปรึกษาตามกลุ่มเรียน</button>' +
         '<button class="btn btn-gold btn-sm" id="uImport">' + ic('sheet') + 'นำเข้ารายชื่อ (Excel/CSV)</button>' +
@@ -1051,14 +1070,15 @@
         '<select class="input" id="uRole" aria-label="บทบาท">' + opts(Object.keys(TLD.ROLES).map(function (k) { return { v: k, t: TLD.ROLES[k] }; }), '', 'ทุกบทบาท') + '</select>' +
         '<select class="input" id="uDept" aria-label="แผนก">' + opts(TLD.DEPTS, '', 'ทุกแผนกวิชา') + '</select>' +
         '<button class="btn btn-ghost" id="uCards">' + ic('qr') + 'พิมพ์บัตร QR นักศึกษา</button></div><div id="uTable">' + skel(1) + '</div></div></div>' +
-        '<div data-p="settings" class="hide" id="aSettings"></div>';
+        '<div data-p="settings" class="hide" id="aSettings"></div>' : '');
       $$('.tabs button', el).forEach(function (b) { b.onclick = function () { self.tab(b.dataset.t); }; });
-      ['fQ', 'fDept', 'fCat', 'fSt'].forEach(function (id) { $('#' + id).oninput = function () { self.table(); }; });
-      ['uQ', 'uRole', 'uDept'].forEach(function (id) { $('#' + id).oninput = function () { self.userTable(); }; });
+      ['fQ', 'fWho', 'fDept', 'fCat', 'fSt'].forEach(function (id) { $('#' + id).oninput = function () { self.table(); }; });
       bindYear($('#aYear'), function () { $('#aPast').innerHTML = pastNote(true); self.refresh(); });
       $('#aCsv').onclick = function () { self.csv(); };
-      $('#aImport').onclick = function () { DeedImporter.open(function () { self.refresh(); }); };
       $('#aPdf').onclick = function () { self.report(); };
+      if (!adm) { this.tab(this.tabName); return; }
+      ['uQ', 'uRole', 'uDept'].forEach(function (id) { $('#' + id).oninput = function () { self.userTable(); }; });
+      $('#aImport').onclick = function () { DeedImporter.open(function () { self.refresh(); }); };
       $('#uAdd').onclick = function () { self.userForm(null, 'student'); };
       $('#uAddT').onclick = function () { self.userForm(null, 'teacher'); };
       $('#uImport').onclick = function () { Importer.open(function () { self.refresh(); }); };
@@ -1082,12 +1102,13 @@
       var self = this;
       var jobs = [API.call('allDeeds', { year: yv(true) }).then(function (d) { self.deeds = d; self.table(); })];
       if (this.tabName === 'dash') jobs.push(API.call('adminStats', { year: yv(true) }).then(function (s) { self.stats = s; self.dash(); }));
-      if (this.tabName === 'users') jobs.push(API.call('users').then(function (u) { self.users = u; self.userTable(); }));
+      if (this.tabName === 'users' && S.user.role === 'admin') jobs.push(API.call('users').then(function (u) { self.users = u; self.userTable(); }));
       return Promise.all(jobs).catch(handleErr);
     },
     filtered: function () {
-      var q = ($('#fQ').value || '').trim().toLowerCase(), dp = $('#fDept').value, c = $('#fCat').value, st = $('#fSt').value;
+      var q = ($('#fQ').value || '').trim().toLowerCase(), dp = $('#fDept').value, c = $('#fCat').value, st = $('#fSt').value, who = $('#fWho').value;
       return (this.deeds || []).filter(function (d) {
+        if (who && (who === 'student') !== ((d.ownerRole || 'student') === 'student')) return false;
         if (dp && d.dept !== dp) return false;
         if (c && d.category !== c) return false;
         if (st && d.status !== st) return false;
@@ -1099,9 +1120,9 @@
       if (!$('#aTable')) return;
       $('#aPend').textContent = (this.deeds || []).filter(function (d) { return d.status === 'pending'; }).length;
       var list = this.filtered();
-      $('#aTable').innerHTML = list.length ? '<div class="table-wrap"><table class="tbl cards"><thead><tr><th>วันที่</th><th>นักศึกษา</th><th>แผนก/ชั้น</th><th>หมวดหมู่</th><th>รายละเอียด</th><th>แต้ม</th><th>สถานะ</th><th></th></tr></thead><tbody>' +
+      $('#aTable').innerHTML = list.length ? '<div class="table-wrap"><table class="tbl cards"><thead><tr><th>วันที่</th><th>ผู้รายงาน</th><th>แผนก/ชั้น</th><th>หมวดหมู่</th><th>รายละเอียด</th><th>แต้ม</th><th>สถานะ</th><th></th></tr></thead><tbody>' +
         list.slice(0, 500).map(function (d) {
-          return '<tr><td data-l="วันที่">' + thDate(d.date) + '</td><td data-l="นักศึกษา"><b>' + esc(d.studentName) + '</b><br><small class="muted">' + esc(d.studentId) + '</small></td>' +
+          return '<tr><td data-l="วันที่">' + thDate(d.date) + '</td><td data-l="ผู้รายงาน"><b>' + esc(d.studentName) + '</b><br><small class="muted">' + esc(d.studentId) + (d.ownerRole && d.ownerRole !== 'student' ? ' · ' + esc(TLD.ROLES[d.ownerRole] || '') : '') + '</small></td>' +
             '<td data-l="แผนก/ชั้น">' + esc(d.dept) + '<br><small class="muted">' + esc(d.level) + '</small></td><td data-l="หมวดหมู่">' + catTag(d.category) + '</td>' +
             '<td data-l="รายละเอียด" class="clip">' + esc(d.detail) + '</td><td data-l="แต้ม" class="num">+' + d.points + '</td><td data-l="สถานะ">' + statusTag(d.status) + '</td>' +
             '<td class="act"><button class="btn ' + (d.status === 'pending' ? 'btn-primary' : 'btn-ghost') + ' btn-sm" data-id="' + esc(d.id) + '">' + ic(d.status === 'pending' ? 'search' : 'eye') + (d.status === 'pending' ? 'ตรวจสอบ' : 'ดู') + '</button></td></tr>';
@@ -1115,21 +1136,23 @@
       modal('ตรวจสอบหลักฐานการทำความดี',
         (d.imageUrl ? '<img class="modal-img" src="' + esc(d.imageUrl) + '" alt="รูปหลักฐาน" referrerpolicy="no-referrer" style="margin-bottom:16px">' : '<div class="empty noimg"><span class="big">' + ic('image') + '</span>ไม่มีรูปภาพแนบ</div>') +
         '<div class="row" style="gap:8px;margin-bottom:10px">' + statusTag(d.status) + catTag(d.category) + '<span class="tag pts-tag">+' + d.points + ' แต้ม</span></div>' +
-        '<dl class="kv"><dt>นักศึกษา</dt><dd>' + esc(d.studentName) + ' (' + esc(d.studentId) + ')</dd><dt>แผนก/ชั้น</dt><dd>' + esc(d.dept) + ' · ' + esc(d.level) + '</dd>' +
+        '<dl class="kv"><dt>ผู้รายงาน</dt><dd>' + esc(d.studentName) + ' (' + esc(d.studentId) + ')' + (d.ownerRole && d.ownerRole !== 'student' ? ' · ' + esc(TLD.ROLES[d.ownerRole] || '') : '') + '</dd><dt>แผนก/ชั้น</dt><dd>' + esc(d.dept) + ' · ' + esc(d.level) + '</dd>' +
         '<dt>วันที่</dt><dd>' + thDate(d.date, true) + '</dd><dt>รายละเอียด</dt><dd style="white-space:pre-wrap">' + esc(d.detail) + '</dd>' +
         (d.impact ? '<dt>ผลกระทบเชิงบวก</dt><dd style="white-space:pre-wrap">' + esc(d.impact) + '</dd>' : '') +
         (d.learned ? '<dt>สิ่งที่ได้เรียนรู้</dt><dd style="white-space:pre-wrap">' + esc(d.learned) + '</dd>' : '') +
-        (d.recordedByName ? '<dt>ครูผู้บันทึก</dt><dd>' + esc(d.recordedByName) + '</dd>' : '') +
+        (d.recordedByName ? '<dt>ผู้บันทึก</dt><dd>' + esc(d.recordedByName) + '</dd>' : '') +
         (d.reviewedBy ? '<dt>ผู้ตรวจล่าสุด</dt><dd>' + esc(d.reviewedBy) + '</dd>' : '') + '</dl>' +
         '<div class="field" style="margin-top:16px"><label for="rvNote">หมายเหตุ / เหตุผลที่ส่งกลับแก้ไข</label><textarea class="input" id="rvNote">' + esc(d.reviewNote || '') + '</textarea></div>' +
-        '<div class="grid g2"><button class="btn btn-ok" data-s="approved">' + ic('check') + 'อนุมัติ</button><button class="btn btn-bad" data-s="returned">' + ic('undo') + 'ส่งกลับแก้ไข / ไม่อนุมัติ</button></div>',
+        (String(d.studentId).toLowerCase() === String(S.user.id).toLowerCase()
+          ? '<p class="note-warn">' + ic('alert') + ' รายการนี้เป็นรายงานของคุณเอง — ต้องให้ผู้มีสิทธิ์อนุมัติท่านอื่นเป็นผู้ตรวจสอบ</p>'
+          : '<div class="grid g2"><button class="btn btn-ok" data-s="approved">' + ic('check') + 'อนุมัติ</button><button class="btn btn-bad" data-s="returned">' + ic('undo') + 'ส่งกลับแก้ไข / ไม่อนุมัติ</button></div>'),
         function (body, close) {
           $$('[data-s]', body).forEach(function (b) {
             b.onclick = function () {
               busy(b, true);
               API.call('review', { id: d.id, status: b.dataset.s, note: $('#rvNote', body).value }).then(function (r) {
                 close();
-                toast(b.dataset.s === 'approved' ? 'อนุมัติเรียบร้อย' : 'ส่งกลับให้นักศึกษาแก้ไขแล้ว', 'ok');
+                toast(b.dataset.s === 'approved' ? 'อนุมัติเรียบร้อย' : 'ส่งกลับให้ผู้รายงานแก้ไขแล้ว', 'ok');
                 if (r.unlocked) celebrate(r.studentName, r.unlocked);
                 self.refresh();
               }).catch(function (e) { busy(b, false); handleErr(e); });
@@ -1144,7 +1167,10 @@
         statCard('list', 'ico-navy', num(k.total), 'การทำความดีทั้งหมด', '<span class="st pending">รอ ' + k.pending + '</span><span class="st returned">ส่งกลับ ' + k.returned + '</span>') +
         statCard('check', 'ico-ok', num(k.approved), 'ความดีที่อนุมัติแล้ว') +
         statCard('users', 'ico-gold', num(k.participants), 'นักศึกษาที่เข้าร่วม (ไม่ซ้ำ)', '<span class="muted">จากสมาชิก ' + num(k.students) + ' คน</span>') +
-        statCard('award', 'ico-maroon', num(k.certs.total), 'เกียรติบัตรแยกตามระดับ', certSub(k.certs)) + '</div>';
+        statCard('award', 'ico-maroon', num(k.certs.total), 'เกียรติบัตรแยกตามระดับ', certSub(k.certs)) + '</div>' +
+        (s.staff ? '<div class="card" style="margin-top:16px"><h3>' + ic('users') + ' ครู ผู้บริหาร และบุคลากร</h3><p>ความดีที่อนุมัติแล้ว <b>' + num(s.staff.approved) + '</b> ครั้ง · แต้มรวม <b>' + num(s.staff.points) + '</b> · เข้าร่วม <b>' + num(s.staff.participants) + '</b> จาก ' + num(s.staff.members) + ' คน' +
+          (s.staff.pending ? ' · <span class="st pending">รออนุมัติ ' + s.staff.pending + '</span>' : '') + '</p>' +
+          (s.staff.top.length ? '<ol>' + s.staff.top.map(function (t) { return '<li><b>' + esc(t.name) + '</b> <span class="muted">' + esc(TLD.ROLES[t.role] || '') + '</span> — ' + t.points + ' แต้ม</li>'; }).join('') + '</ol>' : '') + '</div>' : '');
       // สรุปรายแผนก (นับตามแผนกปัจจุบันของนักศึกษา) — รองรับเซิร์ฟเวอร์รุ่นเก่าที่ยังไม่มี deptRank
       var rank = s.deptRank || Object.keys(s.dept).map(function (n) { return { name: n, members: null, people: null, count: s.dept[n].count, points: s.dept[n].points, medals: null }; });
       var sum = rank.reduce(function (t, r) { t.members += r.members || 0; t.people += r.people || 0; t.count += r.count; t.points += r.points; t.medals += r.medals || 0; return t; }, { members: 0, people: 0, count: 0, points: 0, medals: 0 });
@@ -1187,7 +1213,7 @@
     },
     csv: function () {
       var list = this.filtered();
-      var head = ['รหัสรายการ', 'วันที่', 'รหัสนักศึกษา', 'ชื่อ-สกุล', 'แผนกวิชา', 'ระดับชั้น', 'หมวดหมู่', 'แต้ม', 'รายละเอียด', 'ผลกระทบเชิงบวก', 'สิ่งที่ได้เรียนรู้', 'สถานะ', 'ครูผู้บันทึก', 'ผู้ตรวจ', 'หมายเหตุ', 'รูปภาพ'];
+      var head = ['รหัสรายการ', 'วันที่', 'รหัสผู้รายงาน', 'ชื่อ-สกุล', 'แผนกวิชา', 'ระดับชั้น', 'หมวดหมู่', 'แต้ม', 'รายละเอียด', 'ผลกระทบเชิงบวก', 'สิ่งที่ได้เรียนรู้', 'สถานะ', 'ครูผู้บันทึก', 'ผู้ตรวจ', 'หมายเหตุ', 'รูปภาพ'];
       var rows = list.map(function (d) {
         return [d.id, d.date, d.studentId, d.studentName, d.dept, d.level, cat(d.category).name, d.points, d.detail, d.impact, d.learned,
           TLD.STATUS[d.status], d.recordedByName, d.reviewedBy, d.reviewNote, String(d.imageUrl || '').indexOf('data:') === 0 ? '(รูปในเครื่อง)' : d.imageUrl];
@@ -1217,7 +1243,7 @@
       var list = this.userList();
       $('#uTable').innerHTML = '<div class="table-wrap"><table class="tbl cards"><thead><tr><th>รหัส</th><th>ชื่อ</th><th>บทบาท</th><th>แผนก/ชั้น</th><th>ครูที่ปรึกษา / ในที่ปรึกษา</th><th>สถานะ</th><th></th></tr></thead><tbody>' +
         list.slice(0, 600).map(function (u) {
-          return '<tr><td data-l="รหัส">' + esc(u.id) + '</td><td data-l="ชื่อ"><b>' + esc(u.name) + '</b></td><td data-l="บทบาท">' + esc(TLD.ROLES[u.role] || u.role) + '</td>' +
+          return '<tr><td data-l="รหัส">' + esc(u.id) + '</td><td data-l="ชื่อ"><b>' + esc(u.name) + '</b></td><td data-l="บทบาท">' + esc(roleText(u)) + (canApprove(u) ? ' <span class="st approved">' + ic('check') + 'ผู้อนุมัติ</span>' : '') + '</td>' +
             '<td data-l="แผนก/ชั้น">' + esc(u.dept || '-') + (u.level ? ' · ' + esc(u.level) : '') + (groupName(u.group) ? ' · <b>' + esc(groupName(u.group)) + '</b>' : '') + '</td>' +
             '<td data-l="ที่ปรึกษา">' + (u.role === 'student' ? esc(names[u.advisorId] || '-') : u.role === 'teacher' ? '<b>' + (adv[u.id] || 0) + '</b> คน' : '-') + '</td>' +
             '<td data-l="สถานะ">' + (u.active ? '<span class="st approved">ใช้งาน</span>' : '<span class="st returned">ระงับ</span>') + '</td>' +
@@ -1258,22 +1284,28 @@
         '<div class="field"><label>แผนกวิชา</label><select class="input" name="dept">' + opts(TLD.DEPTS, u.dept, '— ไม่ระบุ —') + '</select></div>' +
         '<div class="field stu-only"><label>กลุ่มเรียน</label><select class="input" name="group">' + groupOpts(u.group, '— ไม่ระบุ —') + '</select></div>' +
         '<div class="field stu-only"><label>ระดับชั้น</label><select class="input" name="level">' + opts(TLD.LEVELS, u.level, '— ไม่ระบุ —') + '</select></div>' +
-        '<div class="field stu-only"><label>ครูที่ปรึกษา</label><select class="input" name="advisorId">' + opts(teachers, u.advisorId, '— ไม่ระบุ —') + '</select></div></div>' +
+        '<div class="field stu-only"><label>ครูที่ปรึกษา</label><select class="input" name="advisorId">' + opts(teachers, u.advisorId, '— ไม่ระบุ —') + '</select></div>' +
+        '<div class="field pos-only"><label>ตำแหน่ง / สิทธิ์อนุมัติรายงานความดี</label><select class="input" name="position">' + opts(Object.keys(TLD.POSITIONS).map(function (k) { return { v: k, t: TLD.POSITIONS[k] }; }), u.position || '', '— ไม่มีสิทธิ์อนุมัติ —') + '</select>' +
+        '<small class="muted">ตำแหน่งละ 1 คน · หากเลือกตำแหน่งที่มีผู้ถืออยู่ สิทธิ์จะย้ายมาบัญชีนี้ · ผู้ดูแลระบบมีสิทธิ์อนุมัติอยู่แล้ว</small></div></div>' +
         '<div class="field"><label>' + (isNew ? 'รหัสผ่าน' : 'ตั้งรหัสผ่านใหม่ (เว้นว่างหากไม่เปลี่ยน)') + '</label><input class="input" name="password" type="text" autocomplete="off"' + (isNew ? ' required' : '') + '></div>' +
         '<label class="check" style="margin-bottom:16px"><input type="checkbox" name="active"' + (u.active ? ' checked' : '') + '> เปิดใช้งานบัญชี</label>' +
         '<button class="btn btn-primary btn-block">' + ic('save') + 'บันทึก</button></form>',
         function (body, close) {
           var roleSel = $('#ufRole', body);
-          var sync = function () { $$('.stu-only', body).forEach(function (x) { x.classList.toggle('hide', roleSel.value !== 'student'); }); };
+          var sync = function () {
+            $$('.stu-only', body).forEach(function (x) { x.classList.toggle('hide', roleSel.value !== 'student'); });
+            $$('.pos-only', body).forEach(function (x) { x.classList.toggle('hide', TLD.STAFF_ROLES.indexOf(roleSel.value) < 0); });
+          };
           roleSel.onchange = sync; sync();
           bindGroupSelect($('#uForm', body));
           $('#uForm', body).onsubmit = function (e) {
             e.preventDefault();
             var f = formData(this), btn = $('button.btn', this);
             f.active = this.active.checked ? '1' : '0'; f.isNew = isNew;
+            if (TLD.STAFF_ROLES.indexOf(f.role) < 0) f.position = '';
             busy(btn, true);
-            API.call('saveUser', f).then(function () {
-              close(); toast('บันทึกผู้ใช้เรียบร้อย', 'ok');
+            API.call('saveUser', f).then(function (r) {
+              close(); toast('บันทึกผู้ใช้เรียบร้อย' + (r && r.moved ? ' — ย้ายสิทธิ์อนุมัติจาก ' + r.moved + ' มาแล้ว' : ''), 'ok');
               loadConfig();
               API.call('users').then(function (us) { self.users = us; self.userTable(); });
             }).catch(function (e2) { busy(btn, false); handleErr(e2); });
@@ -1909,11 +1941,11 @@
    * VIEW: บัญชีของฉัน
    * =================================================================== */
   var Account = {
-    roles: ['student', 'teacher', 'admin'],
+    roles: ['student', 'teacher', 'exec', 'staff', 'admin'],
     render: function (el) {
       var u = S.user;
       el.innerHTML = '<div class="auth-wrap"><div class="card"><div class="auth-head"><span class="ic-big">' + art('user') + '</span><h2>' + esc(u.name) + '</h2>' +
-        '<p class="muted">' + esc(TLD.ROLES[u.role]) + ' · รหัส ' + esc(u.id) + (u.dept ? ' · ' + esc(u.dept) : '') + '</p></div>' +
+        '<p class="muted">' + esc(roleText(u)) + (canApprove(u) ? ' · มีสิทธิ์อนุมัติรายงานความดี' : '') + ' · รหัส ' + esc(u.id) + (u.dept ? ' · ' + esc(u.dept) : '') + '</p></div>' +
         '<h3>' + ic('key') + ' เปลี่ยนรหัสผ่าน</h3><form id="pForm">' + pwField('oldPassword', 'รหัสผ่านเดิม') + pwField('newPassword', 'รหัสผ่านใหม่', 'new-password') +
         pwField('newPassword2', 'ยืนยันรหัสผ่านใหม่', 'new-password') + '<button class="btn btn-primary btn-block">' + ic('save') + 'บันทึกรหัสผ่านใหม่</button></form>' +
         (!API.remote ? '<hr class="hr"><button class="btn btn-ghost btn-block" id="resetDemo">' + ic('refresh') + 'ล้างข้อมูลโหมดสาธิต</button>' : '') + '</div></div>';
@@ -2173,7 +2205,7 @@
     var V = routes[name];
     if (V.roles) {
       if (!S.user) { toast('กรุณาเข้าสู่ระบบก่อน'); location.hash = '#/login'; return; }
-      if (V.roles.indexOf(S.user.role) < 0) { location.hash = homeOf(S.user.role); return; }
+      if (V.roles.indexOf(S.user.role) < 0 && !(V.allow && V.allow(S.user))) { location.hash = homeOf(S.user.role); return; }
     }
     closeScan(); // เปลี่ยนหน้า → ปิดกล้อง/ป๊อบอัพสแกนที่ค้างอยู่เสมอ
     closeMenu();
